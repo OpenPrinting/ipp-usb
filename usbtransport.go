@@ -142,17 +142,6 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 		return nil, nil, err
 	}
 
-	// Load device state
-	if transport.state == nil {
-		transport.state = DevStateLoad(transport.info)
-	}
-	uri := transport.state.URI()
-
-	if transport.state.Disabled {
-		dev.Close()
-		return nil, uri, ErrDisabled
-	}
-
 	// Honor mfg and model parameters from the HWID quirks, if present.
 	if mfg := quirks.GetMfg(); mfg != "" {
 		transport.info.Manufacturer = mfg
@@ -160,6 +149,22 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 
 	if model := quirks.GetModel(); model != "" {
 		transport.info.ProductName = model
+	}
+
+	// Load device state
+	if transport.state == nil {
+		transport.state = DevStateLoad(transport.info)
+	}
+
+	if transport.state.Disabled {
+		dev.Close()
+
+		// transport.state.URI() is reliable here, because device can
+		// only be disabled (via the control socket API) when he
+		// first-time initialization has got far enough to be able to
+		// save device identifitacation information into the state
+		// file.
+		return nil, transport.state.URI(), ErrDisabled
 	}
 
 	// Load match-by-model quirks
@@ -284,7 +289,7 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 		transport.connPool <- conn
 	}
 
-	return transport, uri, nil
+	return transport, transport.URI(), nil
 
 	// Error: cleanup and exit
 ERROR:
@@ -293,7 +298,7 @@ ERROR:
 	}
 
 	dev.Close()
-	return nil, uri, err
+	return nil, transport.URI(), err
 }
 
 // GetState returns the persistent state for device.
@@ -389,8 +394,8 @@ func (transport *UsbTransport) SerialNumber() string {
 }
 
 // URI returns device URI, compatible with the CUPS USB backend
-func (transport *UsbTransport) URI() URI {
-	return URI{
+func (transport *UsbTransport) URI() *URI {
+	return &URI{
 		MFG: transport.Manufacturer(),
 		MDL: transport.Model(),
 		SN:  transport.SerialNumber(),

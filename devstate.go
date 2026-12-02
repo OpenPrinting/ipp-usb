@@ -265,14 +265,19 @@ func (state *DevState) Save() {
 
 // save performs an actual work of saving state file
 func (state *DevState) save(data []byte) error {
-	f, err := os.OpenFile(state.path,
-		os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	f, err := os.OpenFile(state.path, os.O_WRONLY|os.O_CREATE, 0644)
 
 	if err != nil {
 		return err
 	}
 
 	err = FileLock(f, FileLockWait)
+	if err != nil {
+		f.Close()
+		return err
+	}
+
+	err = f.Truncate(0)
 	if err != nil {
 		f.Close()
 		return err

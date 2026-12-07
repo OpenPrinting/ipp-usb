@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os/user"
+	"path"
 	"runtime"
 	"strconv"
 	"strings"
@@ -246,6 +247,22 @@ func authUIDrequiresUID() bool {
 	return false
 }
 
+// authPathMatch matches the canonicalized URL path against the
+// path prefix that identifies an operation.
+//
+// The path matches if it is either exactly the prefix or the prefix
+// followed by the '/' character, so "/ipp/print" matches "/ipp/print"
+// and "/ipp/print/anything", but not "/ipp/printout".
+func authPathMatch(urlPath, prefix string) bool {
+	if !strings.HasPrefix(urlPath, prefix) {
+		return false
+	}
+
+	rest := urlPath[len(prefix):]
+
+	return rest == "" || rest[0] == '/'
+}
+
 // AuthHTTPRequest performs authentication for the incoming
 // HTTP request
 //
@@ -256,15 +273,23 @@ func AuthHTTPRequest(log *Logger,
 	client, server *net.TCPAddr,
 	rq *http.Request) (status int, err error) {
 
-	// Guess the operation by URL
+	// Guess the operation by the URL path.
+	//
+	// The request is forwarded to the device with the path as is, and
+	// the device HTTP server removes dot-segments on its own (RFC 3986,
+	// 5.2.4), so canonicalize the path before matching. Otherwise
+	// /eSCL/../index.html would be authorized as scan, while the device
+	// serves its web console.
+	urlPath := path.Clean(rq.URL.Path)
+
 	post := rq.Method == "POST"
 	ops := AuthOpsConfig // The default
 	switch {
-	case post && strings.HasPrefix(rq.URL.Path, "/ipp/print"):
+	case post && authPathMatch(urlPath, "/ipp/print"):
 		ops = AuthOpsPrint
-	case post && strings.HasPrefix(rq.URL.Path, "/ipp/faxout"):
+	case post && authPathMatch(urlPath, "/ipp/faxout"):
 		ops = AuthOpsFax
-	case strings.HasPrefix(rq.URL.Path, "/eSCL"):
+	case authPathMatch(urlPath, "/eSCL"):
 		ops = AuthOpsScan
 	}
 

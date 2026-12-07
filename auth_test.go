@@ -9,6 +9,8 @@
 package main
 
 import (
+	"net"
+	"net/http"
 	"testing"
 )
 
@@ -90,6 +92,74 @@ func TestAuthUIDrequiresUID(t *testing.T) {
 		if need != test.need {
 			t.Errorf("%s: authUIDrequiresUID() = %v, expected %v",
 				test.name, need, test.need)
+		}
+	}
+}
+
+// TestAuthHTTPRequestOperation tests the operation, guessed by
+// AuthHTTPRequest from the URL path
+func TestAuthHTTPRequestOperation(t *testing.T) {
+	type testData struct {
+		method  string  // Request method
+		path    string  // Request URL path
+		allowed AuthOps // Allowed operations
+		status  int     // Expected HTTP status
+	}
+
+	tests := []testData{
+		// Plain paths
+		{"GET", "/eSCL", AuthOpsScan, http.StatusOK},
+		{"GET", "/eSCL/", AuthOpsScan, http.StatusOK},
+		{"GET", "/eSCL/ScannerCapabilities", AuthOpsScan, http.StatusOK},
+		{"POST", "/ipp/print", AuthOpsPrint, http.StatusOK},
+		{"POST", "/ipp/faxout", AuthOpsFax, http.StatusOK},
+		{"GET", "/index.html", AuthOpsConfig, http.StatusOK},
+
+		// The prefix must end at the path segment boundary
+		{"GET", "/eSCLx", AuthOpsScan, http.StatusForbidden},
+		{"GET", "/eSCLx", AuthOpsConfig, http.StatusOK},
+		{"POST", "/ipp/printout", AuthOpsPrint, http.StatusForbidden},
+		{"POST", "/ipp/printout", AuthOpsConfig, http.StatusOK},
+
+		// Dot-segments must not change the operation
+		{"GET", "/eSCL/../index.html", AuthOpsScan, http.StatusForbidden},
+		{"GET", "/eSCL/../index.html", AuthOpsConfig, http.StatusOK},
+		{"GET", "/eSCL/./../index.html", AuthOpsScan, http.StatusForbidden},
+		{"GET", "/eSCL/..", AuthOpsScan, http.StatusForbidden},
+		{"POST", "/ipp/print/../faxout", AuthOpsPrint, http.StatusForbidden},
+		{"POST", "/ipp/print/../faxout", AuthOpsFax, http.StatusOK},
+		{"GET", "/eSCL/./ScannerCapabilities", AuthOpsScan, http.StatusOK},
+
+		// ".." is only a dot-segment on its own
+		{"GET", "/eSCL/..x/ScannerCapabilities", AuthOpsScan,
+			http.StatusOK},
+	}
+
+	saved := Conf
+	defer func() { Conf = saved }()
+
+	log := NewLogger().ToNowhere()
+	client := &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 12345}
+	server := &net.TCPAddr{IP: net.ParseIP("192.0.2.2"), Port: 60000}
+
+	for _, test := range tests {
+		// The connection is not local, so the client UID is
+		// not needed and the "*" rule applies
+		Conf.ConfAuthUID = []*AuthUIDRule{
+			{Name: "*", Allowed: test.allowed},
+		}
+
+		rq, err := http.NewRequest(test.method,
+			"http://localhost:60000"+test.path, nil)
+		if err != nil {
+			t.Fatalf("%s %s: %s", test.method, test.path, err)
+		}
+
+		status, _ := AuthHTTPRequest(log, client, server, rq)
+		if status != test.status {
+			t.Errorf("%s %s (allowed %s): status %d, expected %d",
+				test.method, test.path, test.allowed,
+				status, test.status)
 		}
 	}
 }

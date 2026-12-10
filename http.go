@@ -31,7 +31,7 @@ var (
 type HTTPProxy struct {
 	log       *Logger       // Logger instance
 	server    *http.Server  // HTTP server
-	enable    bool          // Proxy can handle incoming requests
+	enabled   int32         // If not 0, proxy can handle incoming requests
 	transport *UsbTransport // Transport for outgoing requests
 	closeWait chan struct{} // Closed at server close
 }
@@ -68,7 +68,7 @@ func (proxy *HTTPProxy) Close() {
 // Enable indicates that initialization is completed and
 // incoming requests can be handled
 func (proxy *HTTPProxy) Enable() {
-	proxy.enable = true
+	atomic.StoreInt32(&proxy.enabled, 1)
 }
 
 // Handle HTTP request
@@ -84,7 +84,7 @@ func (proxy *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	session := int(atomic.AddInt32(&httpSessionID, 1)-1) % 1000
 
 	// Perform sanity checking
-	if !proxy.enable {
+	if atomic.LoadInt32(&proxy.enabled) == 0 {
 		proxy.httpError(session, w, r, http.StatusServiceUnavailable,
 			errors.New("ipp-usb is not ready for this device"))
 		return

@@ -27,6 +27,7 @@ type Device struct {
 	HTTPProxy      *HTTPProxy      // HTTP proxy
 	UsbTransport   *UsbTransport   // Backing USB transport
 	DNSSdPublisher *DNSSdPublisher // DNS-SD publisher
+	DnssdServices  DNSSdServices   // DNS-SD services of the device
 	Log            *Logger         // Device's logger
 }
 
@@ -235,6 +236,9 @@ func NewDevice(desc UsbDeviceDesc, state *DevState) (*Device, *URI, error) {
 		Loopback: true,
 	})
 
+	// Save services for GetDNSSdServices
+	dev.DnssdServices = dnssdServices
+
 	// Enable handling incoming requests
 	dev.UsbTransport.SetTimeout(0)
 	dev.HTTPProxy.Enable()
@@ -287,7 +291,7 @@ func (dev *Device) GetHTTPPort() int {
 
 // GetDNSSdServices returns DNS-SD services, associated with device.
 func (dev *Device) GetDNSSdServices() DNSSdServices {
-	return dev.DNSSdPublisher.Services
+	return dev.DnssdServices
 }
 
 // Shutdown gracefully shuts down the device. If provided context

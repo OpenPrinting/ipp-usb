@@ -66,7 +66,8 @@ func StatusGet() []*StatusOfDevice {
 	statusLock.RLock()
 	statuses := make([]*StatusOfDevice, 0, len(statusTable))
 	for _, status := range statusTable {
-		statuses = append(statuses, status)
+		status2 := *status
+		statuses = append(statuses, &status2)
 	}
 	statusLock.RUnlock()
 
@@ -90,7 +91,7 @@ func StatusFormat() []byte {
 
 	// Format per-device status
 	buf.WriteString("ipp-usb devices:")
-	if len(statusTable) == 0 {
+	if len(statuses) == 0 {
 		buf.WriteString(" not found\n")
 	} else {
 		buf.WriteString("\n")

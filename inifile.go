@@ -282,7 +282,7 @@ func (ini *IniFile) token(delimiter rune, linecont bool) (byte, string, error) {
 			}
 
 			if state != prsStringHex {
-				ini.buf.WriteByte(c)
+				ini.buf.WriteByte(byte(accumulator))
 			}
 
 		case prsStringOctal:
@@ -298,7 +298,7 @@ func (ini *IniFile) token(delimiter rune, linecont bool) (byte, string, error) {
 			}
 
 			if state != prsStringOctal {
-				ini.buf.WriteByte(c)
+				ini.buf.WriteByte(byte(accumulator))
 			}
 
 		case prsComment:
@@ -376,7 +376,7 @@ func (ini *IniFile) isoctal(c byte) bool {
 
 // isoctal returns true for hexadecimal digit
 func (ini *IniFile) isxdigit(c byte) bool {
-	return ('0' <= c && c <= '7') ||
+	return ('0' <= c && c <= '9') ||
 		('a' <= c && c <= 'f') ||
 		('A' <= c && c <= 'F')
 }

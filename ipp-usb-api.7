@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "ipp-usb-api" "7" "2026-11-25" "Control API for ipp-usb"
+.TH "ipp-usb-api" "7" "2026-12-10" "Control API for ipp-usb"
 .PP
 .SH NAME
 .PP
@@ -289,9 +289,19 @@ This request returns an updated device configuration record.\&
 .PP
 .SH FILES
 .PP
+\fB/run/ipp-usb/ctrl.\&sock\fR:
+.RS 4
+\fBipp-usb\fR control socket, managed by \fBsystemd\fR.\& Access to thisi
+socket activates the \fBipp-usb\fR daemon even if there are currently
+no connected devices (it exits automatically after some idle time)
+.PP
+.RE
 \fB/var/ipp-usb/ctrl\fR
 .RS 4
-\fBipp-usb\fR control socket
+\fBipp-usb\fR control socket, managed by \fBipp-usb\fR for the backward
+compatibility.\& Only available when \fBipp-usb\fR daemon is actually
+running
+.PP
 .PP
 .RE
 .SH COPYRIGHT

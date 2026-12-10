@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "ipp-usb" "8" "2026-10-30" "Daemon for IPP over USB printer support"
+.TH "ipp-usb" "8" "2026-12-10" "Daemon for IPP over USB printer support"
 .PP
 .SH NAME
 .PP
@@ -729,17 +729,31 @@ device state (HTTP port allocation, DNS-SD name)
 lock file, that helps to prevent multiple copies of daemon to run simultaneously
 .PP
 .RE
-\fB/var/ipp-usb/ctrl\fR:
+\fB/run/ipp-usb/ctrl.\&sock\fR:
 .RS 4
-\fBipp-usb\fR control socket.\& Currently only used to obtain the
-per-device status (printed by \fBipp-usb status\fR), but its
-functionality may be extended in a future
+\fBipp-usb\fR control socket.\& Managed by \fBsystemd\fR.\& See \fBipp-usb-api(7)\fR
+for provided API.\& Access to this socket activates the \fBipp-usb\fR daemon
+even if there are currently no connected devices (it exits
+automatically after some idle time)
 .PP
 .RE
-\fB/usr/share/ipp-usb/quirks/*.\&conf\fR: device-specific quirks (see above)
+\fB/var/ipp-usb/ctrl\fR:
+.RS 4
+Legacy \fBipp-usb\fR control socket.\& Managed by \fBipp-usb\fR for the backward
+compatibility.\& Only available when \fBipp-usb\fR daemon is actually
+running
 .PP
-\fB/etc/ipp-usb/quirks/*.\&conf\fR: device-specific quirks defined by sysadmin (see above)
+.RE
+\fB/usr/share/ipp-usb/quirks/*.\&conf\fR:
+.RS 4
+device-specific quirks (see above)
 .PP
+.RE
+\fB/etc/ipp-usb/quirks/*.\&conf\fR:
+.RS 4
+device-specific quirks defined by sysadmin (see above)
+.PP
+.RE
 .SH COPYRIGHT
 .PP
 Copyright (c) by Alexander Pevzner (pzz@apevzner.\&com, pzz@pzz.\&msk.\&ru)

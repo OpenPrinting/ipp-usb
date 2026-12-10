@@ -575,14 +575,22 @@ of such a device.
 */var/ipp-usb/lock/ipp-usb.lock*:
 	lock file, that helps to prevent multiple copies of daemon to run simultaneously
 
+*/run/ipp-usb/ctrl.sock*:
+	*ipp-usb* control socket. Managed by *systemd*. See *ipp-usb-api(7)*
+	for provided API. Access to this socket activates the *ipp-usb* daemon
+	even if there are currently no connected devices (it exits
+	automatically after some idle time)
+
 */var/ipp-usb/ctrl*:
-	*ipp-usb* control socket. Currently only used to obtain the
-	per-device status (printed by *ipp-usb status*), but its
-	functionality may be extended in a future
+	Legacy *ipp-usb* control socket. Managed by *ipp-usb* for the backward
+	compatibility. Only available when *ipp-usb* daemon is actually
+	running
 
-*/usr/share/ipp-usb/quirks/\*.conf*: device-specific quirks (see above)
+*/usr/share/ipp-usb/quirks/\*.conf*:
+	device-specific quirks (see above)
 
-*/etc/ipp-usb/quirks/\*.conf*: device-specific quirks defined by sysadmin (see above)
+*/etc/ipp-usb/quirks/\*.conf*:
+	device-specific quirks defined by sysadmin (see above)
 
 # COPYRIGHT
 

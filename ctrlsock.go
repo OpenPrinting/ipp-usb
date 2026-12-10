@@ -28,6 +28,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -56,8 +57,13 @@ var (
 	// a form of the net.UnixAddr structure
 	CtrlsockAddr = &net.UnixAddr{Name: PathControlSocket, Net: "unix"}
 
-	// ctrlsockSocket is the control socket's listener
+	// ctrlsockSocket is the listener of the control socket,
+	// maintained by the ipp-usb itself.
 	ctrlsockSocket *ctrlsockListener
+
+	// ctrlsockSocketSystemd is the listener of the control socket,
+	// passed from systemd. May be nil
+	ctrlsockSocketSystemd *ctrlsockListener
 
 	// ctrlsockServer is a HTTP server that runs on a top of
 	// the control socket
@@ -274,6 +280,33 @@ func ctrlsockListen(addr *net.UnixAddr) (*ctrlsockListener, error) {
 
 	l := &ctrlsockListener{
 		ln:        ln,
+		cond:      sync.NewCond(&sync.Mutex{}),
+		timestamp: time.Now(),
+	}
+
+	return l, nil
+}
+
+// ctrlsockListenFD returns new ctrlsockListener on a top of
+// existent file descriptor.
+func ctrlsockListenFD(fd int) (*ctrlsockListener, error) {
+	file := os.NewFile(uintptr(fd), "systemd-conn")
+	defer file.Close()
+
+	ln, err := net.FileListener(file)
+	if err != nil {
+		return nil, err
+	}
+
+	unixln, ok := ln.(*net.UnixListener)
+	if !ok {
+		ln.Close()
+		err = fmt.Errorf("%d: not AF_UNIX socket", fd)
+		return nil, err
+	}
+
+	l := &ctrlsockListener{
+		ln:        unixln,
 		cond:      sync.NewCond(&sync.Mutex{}),
 		timestamp: time.Now(),
 	}
@@ -670,11 +703,36 @@ func CtrlsockStart() error {
 	// it's not a reason to abort ipp-usb
 	os.Chmod(PathControlSocket, 0777)
 
-	// Start HTTP server on a top of the listening socket
+	// Pick up socket, passed by systemd, if any
+	if s := os.Getenv("LISTEN_FDS"); s != "" {
+		listenFDS, err := strconv.Atoi(s)
+		if err != nil {
+			Log.Error('!', "ctrlsock: LISTEN_FDS=%s: %s", s, err)
+		} else {
+			Log.Debug(' ', "ctrlsock: LISTEN_FDS=%s", s)
+		}
+
+		if listenFDS > 0 {
+			ctrlsockSocketSystemd, err = ctrlsockListenFD(3)
+			if err != nil {
+				ctrlsockSocket.Close()
+				ctrlsockSocket = nil
+				return err
+			}
+		}
+	}
+
+	// Start HTTP server on a top of the listening sockets
 	ctrlsockServer.SetKeepAlivesEnabled(false)
 	go func() {
 		ctrlsockServer.Serve(ctrlsockSocket)
 	}()
+
+	if ctrlsockSocketSystemd != nil {
+		go func() {
+			ctrlsockServer.Serve(ctrlsockSocketSystemd)
+		}()
+	}
 
 	return nil
 }
@@ -691,7 +749,18 @@ func CtrlsockStop() {
 // Additionally it returns an indication if the control socket
 // connection was ever accepted at all.
 func CtrlsockIdle() (time.Duration, bool) {
-	return ctrlsockSocket.Idle()
+	idle, used := ctrlsockSocket.Idle()
+	if ctrlsockSocketSystemd != nil {
+		idle2, used2 := ctrlsockSocketSystemd.Idle()
+
+		if idle2 < idle {
+			idle = idle2
+		}
+
+		used = used || used2
+	}
+
+	return idle, used
 }
 
 // CtrlsockPause puts listener on pause. All pending Accept calls
@@ -699,12 +768,18 @@ func CtrlsockIdle() (time.Duration, bool) {
 func CtrlsockPause() {
 	Log.Debug(' ', "ctrlsock: pause")
 	ctrlsockSocket.Pause()
+	if ctrlsockSocketSystemd != nil {
+		ctrlsockSocketSystemd.Pause()
+	}
 }
 
 // CtrlsockResume resumes the normal listener operations.
 func CtrlsockResume() {
 	Log.Debug(' ', "ctrlsock: resume")
 	ctrlsockSocket.Resume()
+	if ctrlsockSocketSystemd != nil {
+		ctrlsockSocketSystemd.Resume()
+	}
 }
 
 // CtrlsockDial connects to the control socket of the running

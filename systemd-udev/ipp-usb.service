@@ -1,8 +1,9 @@
 [Unit]
 Description=Daemon for IPP over USB printer support
 Documentation=man:ipp-usb(8)
-After=cups.service avahi-daemon.service
+After=cups.service avahi-daemon.service ipp-usb.socket
 Wants=avahi-daemon.service
+Requires=ipp-usb.socket
 
 [Service]
 Type=simple

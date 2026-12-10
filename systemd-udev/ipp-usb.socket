@@ -1,0 +1,12 @@
+[Unit]
+Description=IPP over USB control socket
+Documentation=man:ipp-usb-api(7)
+
+[Socket]
+ListenStream=/run/ipp-usb/ctrl.sock
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=on
+
+[Install]
+WantedBy=sockets.target

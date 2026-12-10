@@ -251,8 +251,16 @@ This request returns an updated device configuration record.
 
 # FILES
 
+*/run/ipp-usb/ctrl.sock*:
+	*ipp-usb* control socket, managed by *systemd*. Access to thisi
+	socket activates the *ipp-usb* daemon even if there are currently
+	no connected devices (it exits automatically after some idle time)
+
 */var/ipp-usb/ctrl*
-	*ipp-usb* control socket
+	*ipp-usb* control socket, managed by *ipp-usb* for the backward
+	compatibility. Only available when *ipp-usb* daemon is actually
+	running
+
 
 # COPYRIGHT
 

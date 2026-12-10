@@ -463,8 +463,6 @@ func ctrlsockHandler(w http.ResponseWriter, r *http.Request) {
 	var status int
 
 	switch {
-	case r.Method == "GET" && r.URL.Path == "/devices":
-		mime, data, status, err = ctrlsockGETDevices()
 	case r.Method == "GET" && r.URL.Path == "/status":
 		mime, data, status, err = ctrlsockGETStatus()
 	case r.Method == "GET" && r.URL.Path == "/version":
@@ -521,11 +519,6 @@ func ctrlsockRequestError(w http.ResponseWriter, r *http.Request,
 func ctrlsockRequestLog(r *http.Request, status int, message string) {
 	Log.Debug(' ', "ctrlsock: %s %s -- %3.3d %s",
 		r.Method, r.URL, status, message)
-}
-
-// ctrlsockGETDevices handles the GET /devices request
-func ctrlsockGETDevices() (string, []byte, int, error) {
-	return "", nil, http.StatusNotImplemented, errors.New("not implemented")
 }
 
 // ctrlsockGETStatus handles the GET /status request

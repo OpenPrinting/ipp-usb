@@ -57,6 +57,10 @@ var (
 	// a form of the net.UnixAddr structure
 	CtrlsockAddr = &net.UnixAddr{Name: PathControlSocket, Net: "unix"}
 
+	// ctrlsockFileSystemd is the listening file, passed by systemd
+	// and wrapped into the os.File
+	ctrlsockFileSystemd *os.File
+
 	// ctrlsockSocket is the listener of the control socket,
 	// maintained by the ipp-usb itself.
 	ctrlsockSocket *ctrlsockListener
@@ -67,10 +71,7 @@ var (
 
 	// ctrlsockServer is a HTTP server that runs on a top of
 	// the control socket
-	ctrlsockServer = http.Server{
-		Handler:  http.HandlerFunc(ctrlsockHandler),
-		ErrorLog: log.New(Log.LineWriter(LogError, '!'), "", 0),
-	}
+	ctrlsockServer http.Server
 
 	// ctrlsockConnTable tracks control socket connections,
 	// indexed by remote address
@@ -289,10 +290,7 @@ func ctrlsockListen(addr *net.UnixAddr) (*ctrlsockListener, error) {
 
 // ctrlsockListenFD returns new ctrlsockListener on a top of
 // existent file descriptor.
-func ctrlsockListenFD(fd int) (*ctrlsockListener, error) {
-	file := os.NewFile(uintptr(fd), "systemd-conn")
-	defer file.Close()
-
+func ctrlsockListenFD(file *os.File) (*ctrlsockListener, error) {
 	ln, err := net.FileListener(file)
 	if err != nil {
 		return nil, err
@@ -301,7 +299,7 @@ func ctrlsockListenFD(fd int) (*ctrlsockListener, error) {
 	unixln, ok := ln.(*net.UnixListener)
 	if !ok {
 		ln.Close()
-		err = fmt.Errorf("%d: not AF_UNIX socket", fd)
+		err = errors.New("systemd socket is not an AF_UNIX socket")
 		return nil, err
 	}
 
@@ -683,6 +681,25 @@ func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 func CtrlsockStart() error {
 	Log.Debug(' ', "ctrlsock: listening at %q", PathControlSocket)
 
+	// Pick up socket, passed by systemd, if any, and save it as os.File.
+	//
+	// Do it only if ctrlsockFileSystemd is still not set, because CtrlsockStart
+	// can be called multiple time.
+	if ctrlsockFileSystemd == nil {
+		if s := os.Getenv("LISTEN_FDS"); s != "" {
+			listenFDS, err := strconv.Atoi(s)
+			if err != nil {
+				Log.Error('!', "ctrlsock: LISTEN_FDS=%s: %s", s, err)
+			} else {
+				Log.Debug(' ', "ctrlsock: LISTEN_FDS=%s", s)
+			}
+
+			if listenFDS > 0 {
+				ctrlsockFileSystemd = os.NewFile(3, "systemd-conn")
+			}
+		}
+	}
+
 	// Listen the socket
 	os.Remove(PathControlSocket)
 
@@ -696,27 +713,23 @@ func CtrlsockStart() error {
 	// it's not a reason to abort ipp-usb
 	os.Chmod(PathControlSocket, 0777)
 
-	// Pick up socket, passed by systemd, if any
-	if s := os.Getenv("LISTEN_FDS"); s != "" {
-		listenFDS, err := strconv.Atoi(s)
+	// Setup listener on a top of systemd socket, if any
+	if ctrlsockFileSystemd != nil {
+		ctrlsockSocketSystemd, err = ctrlsockListenFD(ctrlsockFileSystemd)
 		if err != nil {
-			Log.Error('!', "ctrlsock: LISTEN_FDS=%s: %s", s, err)
-		} else {
-			Log.Debug(' ', "ctrlsock: LISTEN_FDS=%s", s)
-		}
-
-		if listenFDS > 0 {
-			ctrlsockSocketSystemd, err = ctrlsockListenFD(3)
-			if err != nil {
-				ctrlsockSocket.Close()
-				ctrlsockSocket = nil
-				return err
-			}
+			ctrlsockSocket.Close()
+			ctrlsockSocket = nil
+			return err
 		}
 	}
 
 	// Start HTTP server on a top of the listening sockets
+	ctrlsockServer = http.Server{
+		Handler:  http.HandlerFunc(ctrlsockHandler),
+		ErrorLog: log.New(Log.LineWriter(LogError, '!'), "", 0),
+	}
 	ctrlsockServer.SetKeepAlivesEnabled(false)
+
 	go func() {
 		ctrlsockServer.Serve(ctrlsockSocket)
 	}()

@@ -47,7 +47,7 @@ func (list *UsbAddrList) Add(addr UsbAddr) {
 	// item which is greater or equal to the
 	// newly inserted address
 	//
-	// Note, of "not found" case sort.Search()
+	// Note, in the "not found" case sort.Search()
 	// returns len(*list)
 	i := sort.Search(len(*list), func(n int) bool {
 		return !(*list)[n].Less(addr)
@@ -67,7 +67,8 @@ func (list *UsbAddrList) Add(addr UsbAddr) {
 	}
 
 	// Insert item in the middle
-	*list = append(*list, (*list)[i])
+	*list = append(*list, UsbAddr{})
+	copy((*list)[i+1:], (*list)[i:])
 	(*list)[i] = addr
 }
 

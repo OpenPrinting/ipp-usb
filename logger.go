@@ -32,6 +32,15 @@ const (
 	// LogMinFileSize specifies a minimum value for the
 	// max-file-size parameter
 	LogMinFileSize = 16 * 1024
+
+	// LogFileMode is the access mode of the log files.
+	//
+	// Log files are not world-readable. At the default log levels
+	// they contain the method, the URL and the headers of every
+	// request proxied to the device, so otherwise they would tell
+	// any local user what everybody else prints and scans, no
+	// matter what the [auth uid] rules allow that user to do.
+	LogFileMode = 0600
 )
 
 // Standard loggers
@@ -304,7 +313,8 @@ func (l *Logger) gzip(ipath, opath string) error {
 	defer ifile.Close()
 
 	// Open output file
-	ofile, err := os.OpenFile(opath, os.O_WRONLY|os.O_TRUNC|os.O_CREATE, 0644)
+	ofile, err := os.OpenFile(opath,
+		os.O_WRONLY|os.O_TRUNC|os.O_CREATE, LogFileMode)
 	if err != nil {
 		return err
 	}
@@ -671,8 +681,17 @@ func (msg *LogMessage) Flush() {
 	// Open log file on demand
 	if msg.logger.out == nil && msg.logger.mode == loggerFile {
 		MakeParentDirectory(msg.logger.path)
-		msg.logger.out, _ = os.OpenFile(msg.logger.path,
-			os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
+
+		file, err := os.OpenFile(msg.logger.path,
+			os.O_WRONLY|os.O_APPEND|os.O_CREATE, LogFileMode)
+
+		if err == nil {
+			// The log is appended to, not re-created, and
+			// O_CREATE only applies the mode to a file it
+			// has created, so set the mode explicitly
+			file.Chmod(LogFileMode)
+			msg.logger.out = file
+		}
 	}
 
 	// If there are still no destination, return for now.

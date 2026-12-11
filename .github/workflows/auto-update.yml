@@ -15,8 +15,13 @@ on:
           - rockcraft
           - both
 
+permissions:
+  contents: read
+
 jobs:
   update-yamls:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout this repo

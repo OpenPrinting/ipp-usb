@@ -350,6 +350,7 @@ func libusbBuildUsbDeviceDesc(dev *C.libusb_device) (UsbDeviceDesc, error) {
 		if rc == 0 {
 			// Make sure we use the same configuration for all interfaces
 			if desc.Config >= 0 && desc.Config != int(conf.bConfigurationValue) {
+				C.libusb_free_config_descriptor(conf)
 				continue
 			}
 

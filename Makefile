@@ -1,4 +1,4 @@
-MANDIR      = /usr/share/man/
+MANDIR      = /usr/share/man
 QUIRKSDIR   = /usr/share/ipp-usb/quirks
 MANPAGES    = ipp-usb.8 ipp-usb-api.7
 
@@ -28,8 +28,12 @@ install: all
 	install -m 644 -D -t $(PREFIX)/lib/systemd/system systemd-udev/*.service
 	install -m 644 -D -t $(PREFIX)/lib/systemd/system systemd-udev/*.socket
 	install -m 644 -D -t $(PREFIX)/etc/ipp-usb ipp-usb.conf
-	mkdir -p $(PREFIX)/$(MANDIR)/man8
-	gzip <$(MANPAGE) > $(PREFIX)$(MANDIR)/man8/$(MANPAGE).gz
+	for page in $(MANPAGES); do \
+		section=$${page##*.}; \
+		mkdir -p $(PREFIX)$(MANDIR)/man$$section; \
+		gzip -c $$page > $(PREFIX)$(MANDIR)/man$$section/$$page.gz; \
+		chmod 644 $(PREFIX)$(MANDIR)/man$$section/$$page.gz; \
+	done
 	install -m 644 -D -t $(PREFIX)/$(QUIRKSDIR) ipp-usb-quirks/*
 
 test:

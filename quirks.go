@@ -99,7 +99,7 @@ var quirkDefaultStrings = map[string]string{
 	QuirkNmZlpSend:               "false",
 }
 
-// quirkDefault contains default values for quirks, precompiled.
+// quirkDefault contains default values for quirks, precomputed.
 var quirkDefault = make(map[string]*Quirk)
 
 // init populates quirkDefault using quirk values from quirkDefaultStrings.

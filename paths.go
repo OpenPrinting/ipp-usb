@@ -43,7 +43,7 @@ var (
 	PathConfDirList string
 
 	// List of quirks directories.
-	// Initialized by PathInit():
+	// Initialized by PathsInit():
 	//   DefaultPathLocalQuirksDir + ":" +
 	//   DefaultPathGlobalQuirksDir + ":" +
 	//   filepath.Join(PathExecutableDir, "ipp-usb-quirks")

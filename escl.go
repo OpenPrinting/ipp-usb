@@ -255,7 +255,7 @@ func (decoder *esclCapsDecoder) data(path, data string) {
 	case "/scan:ScannerCapabilities/scan:UUID":
 		uuid := UUIDNormalize(data)
 		if uuid != "" && decoder.uuid == "" {
-			decoder.uuid = data
+			decoder.uuid = uuid
 		}
 	case "/scan:ScannerCapabilities/scan:AdminURI":
 		decoder.adminurl = data

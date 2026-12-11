@@ -21,6 +21,9 @@ on:
     types:
       - completed
 
+permissions:
+  contents: read
+
 jobs:
   build-rock:
     runs-on: ubuntu-latest
@@ -42,6 +45,9 @@ jobs:
 
   publish-rock:
     needs: build-rock
+    permissions:
+      contents: read
+      packages: write
     if: github.ref_name == 'main'|| github.ref_name == 'master'
     runs-on: ubuntu-latest
     steps:

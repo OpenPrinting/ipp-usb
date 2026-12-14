@@ -8,6 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         gcc \
+        libc6-dev \
         pkg-config \
         golang-go \
         libusb-1.0-0-dev \

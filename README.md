@@ -228,6 +228,45 @@ trigger" to find the already passed appearal event of a device which
 is already present. So the shell script is an auxiliary daemon to
 start ipp-usb when needed.
 
+## Cloud-Native OCI Container
+
+`ipp-usb` provides a standard, multi-architecture cloud-native OCI container image (`linux/amd64`, `linux/arm64`, `linux/arm/v7`, and `linux/riscv64`) built from the root [Containerfile](Containerfile). It is designed to work across classic Linux distributions as well as immutable desktops (such as Universal Blue / Bluefin / Bazzite and Fedora Silverblue).
+
+### Quick Start (Podman or Docker)
+
+`ipp-usb` needs access to USB devices (`/dev/bus/usb`), the host D-Bus system socket (`/run/dbus/system_bus_socket`) for Avahi DNS-SD advertisement, and host networking (`--network=host`) so discovered printers are reachable on `localhost` and the local network:
+
+```sh
+podman run -d \
+  --name ipp-usb \
+  --restart unless-stopped \
+  --network host \
+  --device /dev/bus/usb:/dev/bus/usb \
+  -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
+  -v ipp-usb-etc:/etc/ipp-usb \
+  -v ipp-usb-state:/var/ipp-usb \
+  -v ipp-usb-logs:/var/log/ipp-usb \
+  ghcr.io/openprinting/ipp-usb:latest
+```
+
+(Replace `podman` with `docker` if using Docker.)
+
+### Systemd Integration with Podman Quadlet (Recommended for Immutable Distros)
+
+A ready-to-use Podman Quadlet unit is provided at [packaging/quadlet/ipp-usb.container](packaging/quadlet/ipp-usb.container):
+
+```sh
+sudo install -D -m 0644 packaging/quadlet/ipp-usb.container /etc/containers/systemd/ipp-usb.container
+sudo systemctl daemon-reload
+sudo systemctl enable --now ipp-usb.service
+```
+
+### Building Locally
+
+```sh
+podman build -f Containerfile -t ipp-usb:local .
+```
+
 ## The ipp-usb Rock
 
 ### Install from GitHub Container Registry

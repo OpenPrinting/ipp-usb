@@ -155,7 +155,7 @@ func confLoadInternal(path string) error {
 
 // confMatchName tells if section or key name matches
 // the pattern
-//   - match is case-insensitive
+//   - match is case-sensitive
 //   - difference in amount of free space is ignored
 //   - leading and trailing space is ignored
 func confMatchName(name, pattern string) bool {
@@ -184,5 +184,5 @@ func confMatchName(name, pattern string) bool {
 		}
 	}
 
-	return true
+	return name == "" && pattern == ""
 }

@@ -5,6 +5,10 @@ on:
     branches:
       - main
       - master
+  pull_request:
+    paths:
+      - 'rock/**'
+      - '.github/workflows/registry-actions.yml'
   workflow_dispatch:
     inputs:
       workflow_choice:
@@ -26,38 +30,70 @@ permissions:
 
 jobs:
   build-rock:
-    runs-on: ubuntu-latest
+    name: Build Rock (${{ matrix.arch }})
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runs-on: ubuntu-latest
+            cross: false
+          - arch: arm64
+            runs-on: ubuntu-24.04-arm
+            cross: false
+          - arch: armhf
+            runs-on: ubuntu-24.04-arm
+            cross: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Pack with Rockcraft
+      - name: Pack with Rockcraft (native)
+        if: matrix.cross == false
         uses: canonical/craft-actions/rockcraft-pack@main
         id: rockcraft
         with:
           path: rock
 
+      - name: Pack with Rockcraft (${{ matrix.arch }})
+        if: matrix.cross == true
+        run: |
+          sudo snap install rockcraft --classic
+          sudo rockcraft pack --platform ${{ matrix.arch }} --project-dir rock --verbose
+
+      - name: Locate packed rock
+        id: locate
+        run: |
+          rock_file=$(ls -1 *.rock rock/*.rock 2>/dev/null | head -n 1)
+          if [ -z "$rock_file" ]; then
+            echo "::error::No .rock artifact found for ${{ matrix.arch }}"
+            exit 1
+          fi
+          echo "rock=$rock_file" >> "$GITHUB_OUTPUT"
+
       - name: Upload Rock Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ipp-usb-rock
-          path: ${{ steps.rockcraft.outputs.rock }}
+          name: ipp-usb-rock-${{ matrix.arch }}
+          path: ${{ steps.locate.outputs.rock }}
 
   publish-rock:
     needs: build-rock
     permissions:
       contents: read
       packages: write
-    if: github.ref_name == 'main'|| github.ref_name == 'master'
+    if: github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'master')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Rock Artifact
+      - name: Download Rock Artifacts
         uses: actions/download-artifact@v4
         with:
-          name: ipp-usb-rock
+          pattern: ipp-usb-rock-*
+          merge-multiple: true
 
       - name: Install Dependencies
         run: |
@@ -71,12 +107,6 @@ jobs:
           sudo systemctl enable docker
           sudo systemctl is-active --quiet docker || sudo systemctl start docker
 
-      #- name: Log in to Docker Hub
-      #  uses: docker/login-action@v3.2.0
-      #   with:
-      #     username: ${{ secrets.DOCKER_USERNAME }}
-      #     password: ${{ secrets.DOCKER_PASSWORD }}
-
       - name: Log in to GitHub Packages
         uses: docker/login-action@v3.2.0
         with:
@@ -84,45 +114,63 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and Push Docker Image (Edge & Latest Channel)
+      - name: Push Multi-Arch OCI Images (Edge & Latest Channel)
         if: github.event.inputs.workflow_choice == 'edge' || github.event.inputs.workflow_choice == 'both' || github.event_name == 'push' || github.event_name == 'workflow_run'
         env:
-          USERNAME: ${{ secrets.DOCKER_USERNAME }}
           ORG: ${{ github.repository_owner }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           IMAGE="$(yq '.name' rock/rockcraft.yaml)"
           VERSION="$(yq '.version' rock/rockcraft.yaml)"
-          ROCK="$(ls *.rock | tail -n 1)"
           ORG_NAME=$(echo "${ORG}" | tr '[:upper:]' '[:lower:]')
-          sudo rockcraft.skopeo --insecure-policy copy oci-archive:"${ROCK}" docker-daemon:"${ORG_NAME}/${IMAGE}:${VERSION}-edge"
-          # Push to Docker Hub
-          # docker tag ${ORG_NAME}/${IMAGE}:${VERSION}-edge ${USERNAME}:${VERSION}-edge
-          # docker push ${USERNAME}/${IMAGE}:${VERSION}-edge
-          # docker tag ${USERNAME}/${IMAGE}:${VERSION}-edge ${USERNAME}/${IMAGE}:latest
-          # docker push ${USERNAME}/${IMAGE}:latest
-          # Push to GitHub Packages
           GITHUB_IMAGE="ghcr.io/${ORG_NAME}/${IMAGE}"
-          docker tag ${ORG_NAME}/${IMAGE}:${VERSION}-edge ${GITHUB_IMAGE}:${VERSION}-edge
-          docker push ${GITHUB_IMAGE}:${VERSION}-edge
-          docker tag ${GITHUB_IMAGE}:${VERSION}-edge ${GITHUB_IMAGE}:latest
-          docker push ${GITHUB_IMAGE}:latest
 
-      - name: Build and Push Docker Image (Stable Channel)
+          EDGE_REFS=()
+          LATEST_REFS=()
+          for ROCK in *.rock; do
+            ARCH="${ROCK##*_}"
+            ARCH="${ARCH%.rock}"
+            sudo rockcraft.skopeo --insecure-policy copy \
+              "oci-archive:${ROCK}" \
+              "docker://${GITHUB_IMAGE}:${VERSION}-edge-${ARCH}" \
+              --dest-creds="${GITHUB_ACTOR}:${GITHUB_TOKEN}"
+            sudo rockcraft.skopeo --insecure-policy copy \
+              "oci-archive:${ROCK}" \
+              "docker://${GITHUB_IMAGE}:latest-${ARCH}" \
+              --dest-creds="${GITHUB_ACTOR}:${GITHUB_TOKEN}"
+            EDGE_REFS+=("${GITHUB_IMAGE}:${VERSION}-edge-${ARCH}")
+            LATEST_REFS+=("${GITHUB_IMAGE}:latest-${ARCH}")
+          done
+
+          docker manifest create --amend "${GITHUB_IMAGE}:${VERSION}-edge" "${EDGE_REFS[@]}"
+          docker manifest push --purge "${GITHUB_IMAGE}:${VERSION}-edge"
+
+          docker manifest create --amend "${GITHUB_IMAGE}:latest" "${LATEST_REFS[@]}"
+          docker manifest push --purge "${GITHUB_IMAGE}:latest"
+
+      - name: Push Multi-Arch OCI Images (Stable Channel)
         if: github.event.inputs.workflow_choice == 'stable' || github.event.inputs.workflow_choice == 'both'
         env:
-          USERNAME: ${{ secrets.DOCKER_USERNAME }}
           ORG: ${{ github.repository_owner }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           IMAGE="$(yq '.name' rock/rockcraft.yaml)"
           VERSION="$(yq '.version' rock/rockcraft.yaml)"
-          ROCK="$(ls *.rock | tail -n 1)"
           ORG_NAME=$(echo "${ORG}" | tr '[:upper:]' '[:lower:]')
-          sudo rockcraft.skopeo --insecure-policy copy oci-archive:"${ROCK}" docker-daemon:"${ORG_NAME}/${IMAGE}:${VERSION}-stable"
-          # Push to Docker Hub
-          # docker tag ${ORG_NAME}/${IMAGE}:${VERSION}-stable ${USERNAME}:${VERSION}-stable
-          # docker push ${USERNAME}/${IMAGE}:${VERSION}-stable
-          # Push to GitHub Packages
           GITHUB_IMAGE="ghcr.io/${ORG_NAME}/${IMAGE}"
-          docker tag ${ORG_NAME}/${IMAGE}:${VERSION}-stable ${GITHUB_IMAGE}:${VERSION}-stable
-          docker push ${GITHUB_IMAGE}:${VERSION}-stable
-          
+
+          STABLE_REFS=()
+          for ROCK in *.rock; do
+            ARCH="${ROCK##*_}"
+            ARCH="${ARCH%.rock}"
+            sudo rockcraft.skopeo --insecure-policy copy \
+              "oci-archive:${ROCK}" \
+              "docker://${GITHUB_IMAGE}:${VERSION}-stable-${ARCH}" \
+              --dest-creds="${GITHUB_ACTOR}:${GITHUB_TOKEN}"
+            STABLE_REFS+=("${GITHUB_IMAGE}:${VERSION}-stable-${ARCH}")
+          done
+
+          docker manifest create --amend "${GITHUB_IMAGE}:${VERSION}-stable" "${STABLE_REFS[@]}"
+          docker manifest push --purge "${GITHUB_IMAGE}:${VERSION}-stable"

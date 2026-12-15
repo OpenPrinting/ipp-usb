@@ -162,9 +162,16 @@ func (proxy *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// This redirection fixes compatibility with these printers for
 	// clients that follow redirects (i.e., web browser and sane-airscan;
 	// CUPS unfortunately doesn't follow redirects)
-	if serverAddr.IP.IsLoopback() &&
-		(r.Method == "GET" || r.Method == "HEAD") {
-
+	//
+	// It is done for all methods, not only GET and HEAD, because it
+	// also protects against DNS rebinding: a web page that resolves
+	// its own domain name to the loopback address sends its domain
+	// name in the Host: header, and redirect to the localhost makes
+	// the request cross-origin, so the page can't read the response
+	//
+	// POST is redirected with 308, so the client repeats the request
+	// with the same method and body (with 302, POST becomes GET)
+	if serverAddr.IP.IsLoopback() {
 		host := strings.ToLower(r.Host)
 		if host != "localhost" &&
 			!strings.HasPrefix(host, "localhost:") {
@@ -172,7 +179,12 @@ func (proxy *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			url := *r.URL
 			url.Host = fmt.Sprintf("localhost:%d", serverAddr.Port)
 
-			proxy.httpRedirect(session, w, r, http.StatusFound, &url)
+			status := http.StatusFound
+			if r.Method == "POST" {
+				status = http.StatusPermanentRedirect
+			}
+
+			proxy.httpRedirect(session, w, r, status, &url)
 			return
 		}
 	}

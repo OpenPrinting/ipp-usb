@@ -22,8 +22,9 @@ type PnPExitReason int
 
 // PnPExitReason constants
 const (
-	PnPIdle PnPExitReason = iota // No more connected devices
-	PnPTerm                      // Terminating signal received
+	PnPIdle  PnPExitReason = iota // No more connected devices
+	PnPTerm                       // Terminating signal received
+	PnPError                      // Fatal error occurred
 )
 
 // pnpUpdateStateRequestChan used to send pnpUpdateStateRequest
@@ -75,9 +76,11 @@ func PnPStart(exitWhenIdle bool) PnPExitReason {
 
 	// Start control socket server
 	err := CtrlsockStart()
-	if err == nil {
-		defer CtrlsockStop()
+	if err != nil {
+		Log.Error('!', "PNP control socket: %s", err)
+		return PnPError
 	}
+	defer CtrlsockStop()
 
 	// addDevice handles adding a device
 	addDevice := func(addr UsbAddr, state *DevState) error {

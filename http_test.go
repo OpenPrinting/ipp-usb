@@ -66,13 +66,14 @@ func TestHTTPProxyLoopbackRedirect(t *testing.T) {
 	// The transport has no device and is shut down, so
 	// RoundTripWithSession fails with ErrShutdown (and HTTPProxy
 	// responds with 503) exactly where the request would be sent
-	// to the device
-	shutdown := make(chan struct{})
-	close(shutdown)
+	// to the device.
+	//
+	// FIXME. This test assumes too much about the UsbTransport
+	// internals.
 	transport := &UsbTransport{
 		log:      NewLogger().ToNowhere(),
 		quirks:   NewQuirks(),
-		shutdown: shutdown,
+		shutdown: true,
 	}
 
 	l, err := net.Listen("tcp4", "127.0.0.1:0")

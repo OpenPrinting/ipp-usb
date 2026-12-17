@@ -20,29 +20,31 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/OpenPrinting/goipp"
 )
 
-// UsbTransport implements HTTP transport functionality over USB
+// UsbTransport implements HTTP transport over USB.
 type UsbTransport struct {
 	addr           UsbAddr       // Device address
 	info           UsbDeviceInfo // USB device info
 	state          *DevState     // Persistent state
-	log            *Logger       // Device's own logger
+	log            *Logger       // Per-device logger
 	dev            *UsbDevHandle // Underlying USB device
 	devid          *DeviceID     // IEEE-1284 device ID (may be nil)
-	doneHardReset  bool          // True, if done hard reset
+	doneHardReset  bool          // True if a hard reset was performed
+	connPoolLock   sync.Mutex    // Guards connection pool fields
+	connPoolWake   chan struct{} // Closed to wake connection waiters
 	connPool       chan *usbConn // Pool of idle connections
-	connList       []*usbConn    // List of all connections
-	connReleased   chan struct{} // Signalled when connection released
-	shutdown       chan struct{} // Closed by Shutdown()
-	connstate      *usbConnState // Connections state tracker
+	connList       []*usbConn    // All open connections
+	shutdown       bool          // True while shutting down
+	connstate      *usbConnState // Connection state tracker, for logging
 	quirks         *Quirks       // Device quirks
-	timeout        time.Duration // Timeout for requests (0 is none)
-	timeoutExpired uint32        // Atomic non-zero, if timeout expired
+	timeout        time.Duration // Request timeout (0 means none)
+	timeoutExpired uint32        // Atomic; non-zero if timeout expired
 }
 
 // NewUsbTransport creates new http.RoundTripper backed by IPP-over-USB.
@@ -69,8 +71,7 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 		state:        state,
 		log:          NewLogger(),
 		dev:          dev,
-		connReleased: make(chan struct{}, 1),
-		shutdown:     make(chan struct{}),
+		connPoolWake: make(chan struct{}),
 	}
 
 	// Setup logging.
@@ -479,31 +480,41 @@ func (transport *UsbTransport) TimeoutExpired() bool {
 	return atomic.LoadUint32(&transport.timeoutExpired) != 0
 }
 
-// closeShutdownChan closes the transport.shutdown, which effectively
-// disables connections allocation (usbConnGet will return ErrShutdown)
+// connPoolSignal wakes everybody waiting for channel, returned by
+// connWakeChan.
 //
-// This function can be safely called multiple times (only the first
-// call closes the channel)
+// Must be called under transport.connPoolLock
+func (transport *UsbTransport) connPoolSignal() {
+	close(transport.connPoolWake)
+	transport.connPoolWake = make(chan struct{})
+}
+
+// connPoolWait waits for the event that changes connection
+// pool state.
 //
-// Note, this function cannot be called simultaneously from
-// different threads. However, it's not a problem, because it
-// is only called from (*UsbTransport) Shutdown() and
-// (*UsbTransport) Close(), and both of these functions are
-// only called from the PnP thread context.
-func (transport *UsbTransport) closeShutdownChan() {
+// Must be called under transport.connPoolLock.
+//
+// While waiting, transport.connPoolLock is temporary released, then
+// acquired again.
+func (transport *UsbTransport) connPoolWait(ctx context.Context) {
+	wake := transport.connPoolWake
+	transport.connPoolLock.Unlock()
 	select {
-	case <-transport.shutdown:
-		// Channel already closed
-	default:
-		close(transport.shutdown)
+	case <-wake:
+	case <-ctx.Done():
 	}
+	transport.connPoolLock.Lock()
 }
 
 // Shutdown gracefully shuts down the transport. If provided
 // context expires before shutdown completion, Shutdown
 // returns the Context's error
 func (transport *UsbTransport) Shutdown(ctx context.Context) error {
-	transport.closeShutdownChan()
+	transport.connPoolLock.Lock()
+	defer transport.connPoolLock.Unlock()
+
+	transport.shutdown = true
+	transport.connPoolSignal()
 
 	for {
 		n := transport.connInUse()
@@ -514,9 +525,8 @@ func (transport *UsbTransport) Shutdown(ctx context.Context) error {
 		transport.log.Info('-', "%s: shutdown: %d connections still in use",
 			transport.addr, n)
 
-		select {
-		case <-transport.connReleased:
-		case <-ctx.Done():
+		transport.connPoolWait(ctx)
+		if ctx.Err() != nil {
 			transport.log.Error('-', "%s: %s: shutdown timeout expired",
 				transport.addr, transport.info.ProductName)
 			return ctx.Err()
@@ -1083,17 +1093,33 @@ func (conn *usbConn) EOFSeen() bool {
 
 // Allocate a connection
 func (transport *UsbTransport) usbConnGet(ctx context.Context) (*usbConn, error) {
-	select {
-	case <-transport.shutdown:
-		return nil, ErrShutdown
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case conn := <-transport.connPool:
-		transport.connstate.gotConn(conn)
-		transport.log.Debug(' ', "USB[%d]: connection allocated, %s",
-			conn.index, transport.connstate)
+	transport.connPoolLock.Lock()
+	defer transport.connPoolLock.Unlock()
 
-		return conn, nil
+	for {
+		// Check events in priority order
+		if transport.shutdown {
+			return nil, ErrShutdown
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		default:
+		}
+
+		select {
+		case conn := <-transport.connPool:
+			transport.connstate.gotConn(conn)
+			transport.log.Debug(' ', "USB[%d]: connection allocated, %s",
+				conn.index, transport.connstate)
+
+			return conn, nil
+		default:
+		}
+
+		// Wait for something to happen
+		transport.connPoolWait(ctx)
 	}
 }
 
@@ -1110,12 +1136,10 @@ func (conn *usbConn) put() {
 	transport.log.Debug(' ', "USB[%d]: connection released, %s",
 		conn.index, transport.connstate)
 
+	transport.connPoolLock.Lock()
 	transport.connPool <- conn
-
-	select {
-	case transport.connReleased <- struct{}{}:
-	default:
-	}
+	transport.connPoolSignal()
+	transport.connPoolLock.Unlock()
 }
 
 // Destroy USB connection

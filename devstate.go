@@ -315,6 +315,7 @@ func (state *DevState) HTTPListen() (net.Listener, error) {
 	// devices.
 	ports := LoadUsedPorts()
 
+	var lastErr error
 	for port = Conf.HTTPMinPort; port <= Conf.HTTPMaxPort; port++ {
 		used := ports[port]
 		if used != "" {
@@ -328,6 +329,7 @@ func (state *DevState) HTTPListen() (net.Listener, error) {
 			state.Save()
 			return listener, nil
 		}
+		lastErr = err
 	}
 
 	// No success so far. Repeat allocation attempt, ignoring
@@ -339,10 +341,15 @@ func (state *DevState) HTTPListen() (net.Listener, error) {
 			state.Save()
 			return listener, nil
 		}
+		lastErr = err
 	}
 
-	// Give up and return an error
+	// Give up and return an error, including the last
+	// listen error, so the cause can be diagnosed
 	err := state.error("failed to allocate HTTP port")
+	if lastErr != nil {
+		err = state.error("failed to allocate HTTP port: %s", lastErr)
+	}
 	Log.Error('!', "STATE PORT: %s", err)
 
 	return nil, err

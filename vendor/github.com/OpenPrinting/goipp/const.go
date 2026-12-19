@@ -12,6 +12,8 @@ const (
 	// ContentType is the HTTP content type for IPP messages
 	ContentType = "application/ipp"
 
-	// msgPrintIndent used for indentation by message pretty-printer
-	msgPrintIndent = "    "
+	// MaxCollectionDepth defines the maximum allowed nesting depth
+	// of collections. This limit protects the decoder from stack
+	// exhaustion caused by malformed IPP messages.
+	MaxCollectionDepth = 16
 )

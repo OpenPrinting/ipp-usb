@@ -124,7 +124,7 @@ func (md *messageDecoder) decode(m *Message) error {
 			}
 
 			if err == nil && tag == TagBeginCollection {
-				attr.Values[0].V, err = md.decodeCollection()
+				attr.Values[0].V, err = md.decodeCollection(0)
 			}
 
 			// If everything is OK, save attribute
@@ -192,8 +192,13 @@ func (md *messageDecoder) decode(m *Message) error {
 // next value for the previously defined named attributes) and so
 // 1.x parser silently ignores collections and doesn't get confused
 // with them.
-func (md *messageDecoder) decodeCollection() (Collection, error) {
+func (md *messageDecoder) decodeCollection(depth int) (Collection, error) {
 	collection := make(Collection, 0)
+
+	if depth >= MaxCollectionDepth {
+		err := fmt.Errorf("Collection: nesting depth exceeds maximum (%d)", depth)
+		return nil, err
+	}
 
 	memberName := ""
 
@@ -235,7 +240,7 @@ func (md *messageDecoder) decodeCollection() (Collection, error) {
 
 		case TagBeginCollection:
 			// Decode nested collection
-			attr.Values[0].V, err = md.decodeCollection()
+			attr.Values[0].V, err = md.decodeCollection(depth + 1)
 			if err != nil {
 				return nil, err
 			}

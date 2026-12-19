@@ -15,21 +15,23 @@ import (
 	"fmt"
 	"math"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
-// Values represents a sequence of values with tags.
-// Usually Values used as a "payload" of Attribute
-type Values []struct {
+// TaggedValue represents [Value] with [Tag].
+type TaggedValue struct {
 	T Tag   // The tag
 	V Value // The value
 }
 
+// Values represents a sequence of values with tags.
+// Usually Values used as a "payload" of Attribute.
+type Values []TaggedValue
+
 // Add Value to Values
 func (values *Values) Add(t Tag, v Value) {
-	*values = append(*values, struct {
-		T Tag
-		V Value
-	}{t, v})
+	*values = append(*values, TaggedValue{t, v})
 }
 
 // String converts Values to string
@@ -116,7 +118,20 @@ func (values Values) Similar(values2 Values) bool {
 	return true
 }
 
-// Value represents an attribute value
+// Value represents an attribute value.
+//
+// It may have one of the following concrete types:
+//
+//   - [Binary]       - binary data
+//   - [Boolean]      - boolean value, true or false
+//   - [Collection]   - collection of attributes
+//   - [Integer]      - 32-bit signed integer
+//   - [Range]        - range of 32-bit signed integers
+//   - [Resolution]   - image resolution
+//   - [String]       - text string
+//   - [TextWithLang] - text with language or name with language
+//   - [Time]         - the datetime value
+//   - [Void]         - no value
 //
 // IPP uses typed values, and type of each value is unambiguously
 // defined by the attribute tag
@@ -157,16 +172,30 @@ var (
 	_ = IntegerOrRange(Range{})
 )
 
-// ValueEqual checks if two values are equal
+// ValueEqual reports whether v1 and v2 are equal.
 //
-// Equality means that types and values are equal. For structured
-// values, like Collection, deep comparison is performed
+// Two values are considered equal if they have the same type and value.
+// Structured types (such as Collection) are compared deeply.
+//
+// An exception is made for Binary vs String comparisons: they are
+// considered equal if they represent the same sequence of bytes,
+// regardless of their type difference.
 func ValueEqual(v1, v2 Value) bool {
-	if v1.Type() != v2.Type() {
+	t1 := v1.Type()
+	t2 := v2.Type()
+
+	if t1 != t2 {
+		switch {
+		case t1 == TypeBinary && t2 == TypeString:
+			return bytes.Equal(v1.(Binary), []byte(v2.(String)))
+
+		case t1 == TypeString && t2 == TypeBinary:
+			return bytes.Equal([]byte(v1.(String)), v2.(Binary))
+		}
 		return false
 	}
 
-	switch v1.Type() {
+	switch t1 {
 	case TypeDateTime:
 		return v1.(Time).Equal(v2.(Time).Time)
 	case TypeBinary:
@@ -184,8 +213,6 @@ func ValueEqual(v1, v2 Value) bool {
 // which means the following:
 //   - If values are equal (i.e., ValueEqual() returns true),
 //     they are similar.
-//   - Binary and String values are similar, if they represent
-//     the same sequence of bytes.
 //   - Two collections are similar, if they contain the same
 //     set of attributes (but may be differently ordered) and
 //     values of these attributes are similar.
@@ -194,17 +221,7 @@ func ValueSimilar(v1, v2 Value) bool {
 		return true
 	}
 
-	t1 := v1.Type()
-	t2 := v2.Type()
-
-	switch {
-	case t1 == TypeBinary && t2 == TypeString:
-		return bytes.Equal(v1.(Binary), []byte(v2.(String)))
-
-	case t1 == TypeString && t2 == TypeBinary:
-		return bytes.Equal([]byte(v1.(String)), v2.(Binary))
-
-	case t1 == TypeCollection && t2 == TypeCollection:
+	if v1.Type() == TypeCollection && v2.Type() == TypeCollection {
 		return Attributes(v1.(Collection)).Similar(
 			Attributes(v2.(Collection)))
 	}
@@ -318,6 +335,34 @@ type String string
 // String converts String value to string
 func (v String) String() string { return string(v) }
 
+// Format implements the fmt.Formatter interface to customize IPP dump output.
+//
+// Behavior by Verb:
+//
+//   - %s, %v: Employs smart formatting with runtime content auto-detection.
+//     It scans the byte slice to determine if it represents clean,
+//     human-readable text.
+//
+//     If the payload is clean UTF-8 text, it outputs a double-quoted string
+//     (e.g., "en-US").  If any invalid UTF-8 sequences or unprintable codes
+//     are found, it falls back to a hexadecimal dump prefixed with "0x"
+//     (e.g., 0x001a4fbc).
+//
+//   - %x, %X: Forces raw hexadecimal serialization. It completely bypasses
+//     content auto-detection and prints pure hex strings. In compliance with
+//     Go standard library conventions, the "0x" prefix is omitted. %X outputs
+//     uppercase hex letters.
+//
+//   - %q: Forces explicit double-quoted string serialization. Non-printable
+//     or malformed binary bytes are safely escaped using standard Go escape
+//     sequences.
+//
+//   - Any other verb: Falls back to a standard Go formatting error message
+//     (e.g., %%!d(Binary)) to gracefully avoid panics.
+func (v String) Format(f fmt.State, verb rune) {
+	Binary(v).Format(f, verb)
+}
+
 // Type returns type of Value (TypeString for String)
 func (String) Type() Type { return TypeString }
 
@@ -367,12 +412,13 @@ func (v Time) encode() ([]byte, error) {
 	//                    (use 60 for leap-second)
 	//       7       8    deci-seconds              0..9
 	//       8       9    direction from UTC        '+' / '-'
-	//       9      10    hours from UTC*           0..13
+	//       9      10    hours from UTC*           0..14
 	//      10      11    minutes from UTC          0..59
 	//
 	//     * Notes:
 	//     - the value of year is in network-byte order
 	//     - daylight saving time in New Zealand is +13
+	//     - Kiribata has a UTC+14 time zone (according to CUPS sourced)
 
 	year := v.Year()
 	_, zone := v.Zone()
@@ -420,7 +466,7 @@ func (Time) decode(data []byte) (Value, error) {
 		err = fmt.Errorf("bad deciseconds %d", data[7])
 	case data[8] != '+' && data[8] != '-':
 		return nil, errors.New("bad UTC sign")
-	case data[9] > 11:
+	case data[9] > 14:
 		err = fmt.Errorf("bad UTC hours %d", data[9])
 	case data[10] > 59:
 		err = fmt.Errorf("bad UTC minutes %d", data[10])
@@ -687,6 +733,114 @@ type Binary []byte
 // String converts Binary value to string
 func (v Binary) String() string {
 	return fmt.Sprintf("%x", []byte(v))
+}
+
+// Format implements the fmt.Formatter interface to customize IPP dump output.
+//
+// Behavior by Verb:
+//
+//   - %s, %v: Employs smart formatting with runtime content auto-detection.
+//     It scans the byte slice to determine if it represents clean,
+//     human-readable text.
+//
+//     If the payload is clean UTF-8 text, it outputs a double-quoted string
+//     (e.g., "en-US").  If any invalid UTF-8 sequences or unprintable codes
+//     are found, it falls back to a hexadecimal dump prefixed with "0x"
+//     (e.g., 0x001a4fbc).
+//
+//   - %x, %X: Forces raw hexadecimal serialization. It completely bypasses
+//     content auto-detection and prints pure hex strings. In compliance with
+//     Go standard library conventions, the "0x" prefix is omitted. %X outputs
+//     uppercase hex letters.
+//
+//   - %q: Forces explicit double-quoted string serialization. Non-printable
+//     or malformed binary bytes are safely escaped using standard Go escape
+//     sequences.
+//
+//   - Any other verb: Falls back to a standard Go formatting error message
+//     (e.g., %%!d(Binary)) to gracefully avoid panics.
+func (v Binary) Format(f fmt.State, verb rune) {
+	// Step 1: perform base formatting, ignoring width and precision
+	var base string
+	switch verb {
+	case 'x', 'X':
+		// Force raw hex output without prefix to honor the standard verb meaning
+		format := "%x"
+		if verb == 'X' {
+			format = "%X"
+		}
+		base = fmt.Sprintf(format, []byte(v))
+
+	case 'q':
+		// Force double-quoted string output with escaped unprintable chars
+		base = fmt.Sprintf("%q", string(v))
+
+	case 's', 'v':
+		// Trigger smart auto-detection for text vs binary payload
+		isPrintable := true
+		remaining := []byte(v)
+
+		for len(remaining) > 0 && isPrintable {
+			r, size := utf8.DecodeRune(remaining)
+			if r == utf8.RuneError && size == 1 {
+				// Invalid UTF-8 sequence encountered.
+				//
+				// Note that utf8.DecodeRune may return
+				// utf8.RuneError in two distinct cases:
+				//   - An actual invalid UTF-8 sequence is
+				//     detected.
+				//   - A valid, properly encoded \uFFFD rune
+				//     is encountered.
+				//
+				// To distinguish between them, we check
+				// if size == 1. The standard library
+				// guarantees that a decoding error always
+				// consumes exactly 1 byte.
+				isPrintable = false
+				break
+			}
+
+			// Reject control codes, unassigned runes, and private-use characters
+			switch r {
+			case '\t', '\n', '\v', '\f', '\r':
+			default:
+				if !unicode.IsPrint(r) {
+					isPrintable = false
+				}
+			}
+
+			remaining = remaining[size:]
+		}
+
+		if isPrintable {
+			base = fmt.Sprintf("%q", string(v))
+		} else {
+			// Prepend 0x for binary data under general verbs for better log clarity
+			base = fmt.Sprintf("0x%x", []byte(v))
+		}
+
+	default:
+		// Fallback for unsupported verbs (like %d) to prevent panics
+		fmt.Fprintf(f, "%%!%c(Binary)", verb)
+		return
+	}
+
+	// Step 2: use fmt.Fprintf to apply width/precision logic
+	layout := "%"
+
+	if f.Flag('-') {
+		layout += "-"
+	}
+	if w, ok := f.Width(); ok {
+		layout += fmt.Sprintf("%d", w)
+	}
+	if p, ok := f.Precision(); ok {
+		layout += fmt.Sprintf(".%d", p)
+	}
+
+	layout += "s"
+
+	fmt.Fprintf(f, layout, base)
 }
 
 // Type returns type of Value (TypeBinary for Binary)

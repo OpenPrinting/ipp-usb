@@ -137,3 +137,141 @@ func TestHTTPProxyLoopbackRedirect(t *testing.T) {
 		}
 	}
 }
+
+// TestHTTPRemoveHopByHopHeaders tests that httpRemoveHopByHopHeaders
+// drops every hop-by-hop header, including Upgrade and the headers
+// named in a repeated Connection header
+func TestHTTPRemoveHopByHopHeaders(t *testing.T) {
+	type testData struct {
+		name    string      // Test name
+		hdr     http.Header // Headers to filter
+		removed []string    // Headers that must be gone
+		kept    []string    // Headers that must survive
+	}
+
+	tests := []testData{
+		{
+			name: "options in a single Connection header",
+			hdr: http.Header{
+				"Connection":   {"close, X-Hop-1"},
+				"X-Hop-1":      {"1"},
+				"X-End-To-End": {"1"},
+			},
+			removed: []string{"Connection", "X-Hop-1"},
+			kept:    []string{"X-End-To-End"},
+		},
+		{
+			name: "options split across Connection headers",
+			hdr: http.Header{
+				"Connection":   {"close", "X-Hop-1, X-Hop-2"},
+				"X-Hop-1":      {"1"},
+				"X-Hop-2":      {"1"},
+				"X-End-To-End": {"1"},
+			},
+			removed: []string{"Connection", "X-Hop-1", "X-Hop-2"},
+			kept:    []string{"X-End-To-End"},
+		},
+		{
+			name: "Upgrade is hop-by-hop",
+			hdr: http.Header{
+				"Upgrade":      {"websocket"},
+				"X-End-To-End": {"1"},
+			},
+			removed: []string{"Upgrade"},
+			kept:    []string{"X-End-To-End"},
+		},
+	}
+
+	for _, test := range tests {
+		httpRemoveHopByHopHeaders(test.hdr)
+
+		for _, k := range test.removed {
+			if _, found := test.hdr[k]; found {
+				t.Errorf("%s: %s not removed", test.name, k)
+			}
+		}
+
+		for _, k := range test.kept {
+			if _, found := test.hdr[k]; !found {
+				t.Errorf("%s: %s removed", test.name, k)
+			}
+		}
+	}
+}
+
+// TestHTTPProxyUpgradeRejected tests that HTTPProxy rejects requests
+// that ask for a protocol upgrade, including the requests that hide
+// the Upgrade value behind an empty one
+func TestHTTPProxyUpgradeRejected(t *testing.T) {
+	type testData struct {
+		name    string   // Test name
+		upgrade []string // Upgrade header values
+		reject  bool     // Request must be rejected
+	}
+
+	tests := []testData{
+		{name: "no Upgrade", upgrade: nil, reject: false},
+		{name: "empty Upgrade", upgrade: []string{""}, reject: false},
+		{name: "Upgrade", upgrade: []string{"websocket"}, reject: true},
+		{
+			name:    "Upgrade behind an empty value",
+			upgrade: []string{"", "websocket"},
+			reject:  true,
+		},
+	}
+
+	saved := Conf
+	defer func() { Conf = saved }()
+	Conf.ConfAuthUID = nil // Everything is allowed
+
+	// The transport has no device and is shut down, so a request
+	// that is not rejected fails with ErrShutdown instead
+	transport := &UsbTransport{
+		log:      NewLogger().ToNowhere(),
+		quirks:   NewQuirks(),
+		shutdown: true,
+	}
+
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen: %s", err)
+	}
+
+	proxy := NewHTTPProxy(NewLogger().ToNowhere(), l, transport)
+	proxy.Enable()
+	defer proxy.Close()
+
+	addr := l.Addr().String()
+	_, port, _ := net.SplitHostPort(addr)
+
+	client := &http.Client{}
+
+	for _, test := range tests {
+		rq, err := http.NewRequest("GET", "http://"+addr+"/", nil)
+		if err != nil {
+			t.Fatalf("%s: %s", test.name, err)
+		}
+
+		rq.Host = "localhost:" + port
+		if test.upgrade != nil {
+			rq.Header["Upgrade"] = test.upgrade
+		}
+
+		rsp, err := client.Do(rq)
+		if err != nil {
+			t.Fatalf("%s: %s", test.name, err)
+		}
+
+		data, _ := ioutil.ReadAll(rsp.Body)
+		rsp.Body.Close()
+
+		rejected := strings.Contains(string(data),
+			"Protocol upgrade is not implemented")
+
+		if rejected != test.reject {
+			t.Errorf("%s: rejected %v, expected %v (%q)",
+				test.name, rejected, test.reject,
+				strings.TrimSpace(string(data)))
+		}
+	}
+}

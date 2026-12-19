@@ -109,7 +109,7 @@ func (proxy *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.Header.Get("Upgrade") != "" {
+	if httpHasUpgrade(r.Header) {
 		proxy.httpError(session, w, r, http.StatusServiceUnavailable,
 			errors.New("Protocol upgrade is not implemented"))
 		return
@@ -268,9 +268,26 @@ func httpNoCache(w http.ResponseWriter) {
 	w.Header().Set("Expires", "0")
 }
 
+// httpHasUpgrade reports if the header set asks for a protocol upgrade.
+//
+// Upgrade is a comma-separated list and may be split across several
+// header lines, so all of them have to be inspected: http.Header.Get
+// returns the first line only, and that one can be empty.
+func httpHasUpgrade(hdr http.Header) bool {
+	for _, v := range hdr["Upgrade"] {
+		if strings.TrimSpace(v) != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Remove HTTP hop-by-hop headers, RFC 7230, section 6.1
 func httpRemoveHopByHopHeaders(hdr http.Header) {
-	if c := hdr.Get("Connection"); c != "" {
+	// Connection is a comma-separated list and may be split across
+	// several header lines, each of them naming hop-by-hop headers
+	for _, c := range hdr["Connection"] {
 		for _, f := range strings.Split(c, ",") {
 			if f = strings.TrimSpace(f); f != "" {
 				hdr.Del(f)
@@ -280,7 +297,8 @@ func httpRemoveHopByHopHeaders(hdr http.Header) {
 
 	for _, c := range []string{"Connection", "Keep-Alive",
 		"Proxy-Authenticate", "Proxy-Connection",
-		"Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding"} {
+		"Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding",
+		"Upgrade"} {
 		hdr.Del(c)
 	}
 }

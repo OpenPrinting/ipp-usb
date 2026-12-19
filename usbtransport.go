@@ -1124,10 +1124,16 @@ func (transport *UsbTransport) usbConnGet(ctx context.Context) (*usbConn, error)
 }
 
 // Release the connection
+//
+// Data left unread in the connection buffers is dropped. The next
+// HTTP transaction on this connection may come from another client,
+// so it must not receive bytes that the device has sent for this one.
 func (conn *usbConn) put() {
 	transport := conn.transport
 
 	conn.reader.Reset(conn)
+	conn.rdnext = 0
+	conn.rdbuffered = 0
 	conn.delayUntil = time.Now().Add(conn.delayInterval)
 	conn.cntRecv = 0
 	conn.cntSent = 0

@@ -1,14 +1,15 @@
 [Unit]
 Description=IPP-over-USB Printer Support Daemon
 Documentation=https://github.com/OpenPrinting/ipp-usb
-After=network-online.target avahi-daemon.service
-Wants=network-online.target avahi-daemon.service
+After=avahi-daemon.service
+Wants=avahi-daemon.service
 
 [Container]
 Image=ghcr.io/openprinting/ipp-usb:latest
 ContainerName=ipp-usb
 Network=host
-AddDevice=/dev/bus/usb:/dev/bus/usb:rwm
+Volume=/dev/bus/usb:/dev/bus/usb
+PodmanArgs=--device-cgroup-rule="c 189:* rwm"
 Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
 Volume=ipp-usb-etc:/etc/ipp-usb
 Volume=ipp-usb-state:/var/ipp-usb

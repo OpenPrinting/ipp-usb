@@ -241,7 +241,8 @@ podman run -d \
   --name ipp-usb \
   --restart unless-stopped \
   --network host \
-  --device /dev/bus/usb:/dev/bus/usb \
+  --device-cgroup-rule='c 189:* rwm' \
+  -v /dev/bus/usb:/dev/bus/usb \
   -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
   -v ipp-usb-etc:/etc/ipp-usb \
   -v ipp-usb-state:/var/ipp-usb \

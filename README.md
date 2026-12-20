@@ -284,9 +284,9 @@ podman build -f Containerfile -t ipp-usb:local .
 To run the `ipp-usb` container while ensuring that its state persists across restarts, follow these steps.
 
 #### **1. Pull the `ipp-usb` Docker Image**
-The latest image is available on the GitHub Container Registry. Pull it using:
+The latest Rock is available on the GitHub Container Registry. Pull it using:
 ```sh
-sudo docker pull ghcr.io/openprinting/ipp-usb:latest
+sudo docker pull ghcr.io/openprinting/ipp-usb:latest-edge
 ```
 
 #### **2. Create Persistent Storage Volumes**
@@ -318,7 +318,7 @@ sudo docker run -d --network host \
     -v ipp-usb-conf:/etc/ipp-usb \
     --device-cgroup-rule='c 189:* rmw' \
     --name ipp-usb \
-    ghcr.io/openprinting/ipp-usb:latest
+    ghcr.io/openprinting/ipp-usb:latest-edge
 ```
 
 - **`--network host`** → Uses the host’s network to enable proper IPP-over-USB and Avahi service discovery.

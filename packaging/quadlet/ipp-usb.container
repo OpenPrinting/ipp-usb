@@ -15,6 +15,10 @@ Volume=ipp-usb-etc:/etc/ipp-usb
 Volume=ipp-usb-state:/var/ipp-usb
 Volume=ipp-usb-logs:/var/log/ipp-usb
 DropCapability=ALL
+SecurityLabelDisable=true
+
+[Quadlet]
+DefaultDependencies=false
 
 [Service]
 Restart=on-failure

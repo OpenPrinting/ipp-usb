@@ -135,7 +135,7 @@ func libusbContext(nopnp bool) (*C.libusb_context, error) {
 
 	// Subscribe to hotplug events
 	if !nopnp {
-		C.libusb_hotplug_register_callback(
+		rc = C.libusb_hotplug_register_callback(
 			libusbContextPtr, // libusb_context
 			C.LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED| // events mask
 				C.LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT,
@@ -147,6 +147,15 @@ func libusbContext(nopnp bool) (*C.libusb_context, error) {
 			nil, // callback's data
 			nil, // deregister handle
 		)
+
+		if rc != 0 {
+			C.libusb_exit(libusbContextPtr)
+			libusbContextPtr = nil
+			return nil, UsbError{
+				"ibusb_hotplug_register_callback",
+				UsbErrCode(rc),
+			}
+		}
 	}
 
 	// Start libusb thread (required for hotplug and asynchronous I/O)

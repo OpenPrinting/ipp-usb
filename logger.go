@@ -499,6 +499,7 @@ func (msg *LogMessage) HTTPRequest(level LogLevel, prefix byte,
 
 	// Clone request, drop body
 	rq = rq.WithContext(context.Background())
+	rq.Header = httpRedactedHeader(rq.Header)
 	rq.Body = struct{ io.ReadCloser }{http.NoBody}
 
 	// Write it to the log
@@ -530,12 +531,9 @@ func (msg *LogMessage) HTTPResponse(level LogLevel, prefix byte,
 		return msg
 	}
 
-	// Clone response header. Avoid rsp.Header.Clone(),
-	// because Go 11 doesn't support it yet
-	hdr := make(http.Header, len(rsp.Header))
-	for k, v := range rsp.Header {
-		hdr[k] = v
-	}
+	// Clone response header and remove sensitive information
+	// from it.
+	hdr := httpRedactedHeader(rsp.Header)
 
 	// Go stdlib strips Transfer-Encoding header, so reconstruct it
 	if rsp.TransferEncoding != nil {

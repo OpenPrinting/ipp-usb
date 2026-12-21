@@ -278,3 +278,35 @@ func httpCopyHeaders(dst, src http.Header) {
 		dst[k] = v
 	}
 }
+
+// httpRedactedHeader returns a copy of src with sensitive headers redacted
+// for safe logging.
+//
+// The returned map is newly allocated, so adding, deleting, or replacing
+// headers via standard http.Header methods does not affect src. However,
+// underlying value slices for non-redacted headers are shared with src and
+// must not be modified in place.
+func httpRedactedHeader(src http.Header) http.Header {
+	if src == nil {
+		return nil
+	}
+
+	dst := make(http.Header, len(src))
+	for k, vv := range src {
+		// Normalize key casing to catch non-canonical entries
+		// like "authorization".
+		switch http.CanonicalHeaderKey(k) {
+		case "Authorization",
+			"Proxy-Authorization",
+			"Cookie",
+			"Set-Cookie",
+			"X-Csrf-Token",
+			"X-Xsrf-Token":
+			dst[k] = []string{"[REDACTED]"}
+		default:
+			dst[k] = vv
+		}
+	}
+
+	return dst
+}

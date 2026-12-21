@@ -169,6 +169,16 @@ port and with the same DNS-SD service name) are here:
 
     /var/snap/ipp-usb/common/var/dev
 
+To trace the commands run by the Snap's start-up script (shell
+`set -x`, shown in `journalctl`), set the `debug` option and restart
+the Snap:
+
+    sudo snap set ipp-usb debug=true
+    sudo snap restart ipp-usb
+
+Set it back with `sudo snap set ipp-usb debug=false` (or
+`sudo snap unset ipp-usb debug`).
+
 You can also build the Snap locally. This is useful when
 
 * You want to modify ipp-usb

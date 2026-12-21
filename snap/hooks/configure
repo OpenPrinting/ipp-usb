@@ -1,0 +1,19 @@
+#! /bin/sh
+
+set -e
+
+# Validate the snap options.
+#
+#   debug: true|false (default: false)
+#     Trace the commands run by the daemon script (set -x). The new
+#     value is applied the next time the Snap is started.
+
+DEBUG="$(snapctl get debug)"
+case "$DEBUG" in
+    ""|true|false)
+	;;
+    *)
+	echo "Invalid value for debug: \"$DEBUG\" (expected true or false)" >&2
+	exit 1
+	;;
+esac

@@ -276,6 +276,9 @@ func (ini *IniFile) token(delimiter rune, linecont bool) (byte, string, error) {
 					accumulator = accumulator*16 + ini.hex2int(c)
 					count++
 				}
+				if count == 2 {
+					state = prsString
+				}
 			} else {
 				state = prsString
 				ini.ungetc(c)

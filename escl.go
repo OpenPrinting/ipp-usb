@@ -171,7 +171,18 @@ func newEsclCapsDecoder(ippinfo *IppPrinterInfo) *esclCapsDecoder {
 	return decoder
 }
 
-// Decode scanner capabilities
+// decode parses eSCL scanner capabilities from in.
+//
+// Note that the decoder assumes the XML namespace prefixes are literally
+// "scan:" and "pwg:", and ignores namespace URIs.
+//
+// Formally, this is not strictly XML-compliant, but years of experience
+// with this project and sane-airscan have shown that this approach works
+// reliably with real-world hardware.
+//
+// Also note that nobody has verified the accuracy of namespace URIs sent
+// by actual devices, so changing this behavior is more likely to cause
+// regressions than to solve real problems.
 func (decoder *esclCapsDecoder) decode(in io.Reader) error {
 	xmlDecoder := xml.NewDecoder(in)
 

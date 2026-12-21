@@ -364,7 +364,7 @@ func AuthHTTPRequest(log *Logger,
 	if err != nil {
 		err = fmt.Errorf("can't resolve UID %d: %s", uid, err)
 		log.Error('!', "auth: %s", err)
-		return 0, err
+		return http.StatusInternalServerError, err
 	}
 
 	log.Debug(' ', "auth: UID %d resolved:", uid)

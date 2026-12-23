@@ -120,6 +120,17 @@ func TCPClientUID(client, server *net.TCPAddr) (int, error) {
 
 			case uint16(C.SOCK_DIAG_BY_FAMILY):
 				rsp := (*C.inet_diag_msg_struct)(data)
+				if rsp.idiag_inode == 0 {
+					// Is socket already closed,
+					// idiag_uid == 0 regardless
+					// of UID who actually made
+					// the connection. For these
+					// sockets idiag_inode == 0.
+					// Reject is here instead of
+					// giving root rights.
+					err = fmt.Errorf("connection already closed")
+					return -1, err
+				}
 				return int(rsp.idiag_uid), nil
 			}
 		}

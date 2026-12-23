@@ -32,8 +32,8 @@ func TestHTTPProxyLoopbackRedirect(t *testing.T) {
 
 	const (
 		sent  = http.StatusServiceUnavailable // See transport below
-		found = http.StatusFound              // All but POST
-		moved = http.StatusPermanentRedirect  // POST
+		found = http.StatusFound              // GET and HEAD
+		moved = http.StatusPermanentRedirect  // All another
 	)
 
 	tests := []testData{
@@ -53,8 +53,8 @@ func TestHTTPProxyLoopbackRedirect(t *testing.T) {
 		{"POST", "attacker.example", "/ipp/print", moved},
 		{"POST", "attacker.example", "/eSCL/ScanJobs", moved},
 		{"POST", "localhost.attacker.example", "/ipp/print", moved},
-		{"PUT", "attacker.example", "/", found},
-		{"DELETE", "attacker.example", "/eSCL/ScanJobs/1", found},
+		{"PUT", "attacker.example", "/", moved},
+		{"DELETE", "attacker.example", "/eSCL/ScanJobs/1", moved},
 		{"POST", "127.0.0.1", "/ipp/print", moved},
 		{"POST", "localhost.localdomain", "/ipp/print", moved},
 	}

@@ -304,6 +304,15 @@ func (attrs ippAttrs) decode(usbinfo UsbDeviceInfo) (
 	devid := DeviceIDParse(attrs.strSingle("printer-device-id"))
 
 	// Fill TXT record
+	//
+	// In theory, TXT records can exceed DNS-SD size limits. In practice,
+	// this only happens occasionally with the PDL field on printers that
+	// support a large number of document formats.
+	//
+	// If the PDL list is too long, we intelligently trim it down to the
+	// most important formats. Other fields are left as is, since there is
+	// no safe way to shrink them. Fortunately, this never leads
+	// to any problems in practical usage.
 	svc.Txt.Add("air", "none")
 	svc.Txt.IfNotEmpty("mopria-certified", attrs.strSingle("mopria-certified"))
 	svc.Txt.Add("rp", "ipp/print")

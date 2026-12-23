@@ -669,8 +669,19 @@ func (msg *LogMessage) Flush() {
 	// Open log file on demand
 	if msg.logger.out == nil && msg.logger.mode == loggerFile {
 		MakeParentDirectory(msg.logger.path)
-		msg.logger.out, _ = os.OpenFile(msg.logger.path,
+		var err error
+		msg.logger.out, err = os.OpenFile(msg.logger.path,
 			os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
+
+		if err != nil {
+			// Make sure non-typed nil is there.
+			//
+			// We cannot do too much with failure to
+			// open the log file, but thus we at least
+			// save a chance that the next attempt will
+			// be performed and succeed.
+			msg.logger.out = nil
+		}
 	}
 
 	// If there are still no destination, return for now.

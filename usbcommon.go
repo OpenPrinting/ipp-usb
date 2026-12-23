@@ -324,7 +324,12 @@ func (info UsbDeviceInfo) UUID() string {
 	hash.Write([]byte(info.Ident()))
 	uuid := hash.Sum(nil)
 
-	// UUID.Version = 5: Name-based with SHA1; see RFC4122, 4.1.3.
+	// UUID.Version = 5: Name-based with SHA1; see RFC 4122, 4.1.3.
+	//
+	// Note: `uuid[6] |= 0x5f` is a historical bug (it should be `0x50`).
+	// It is intentionally kept as is because generated UUIDs may already
+	// be persisted in client state, and changing this would break
+	// compatibility. Losing 4 bits of entropy here is negligible.
 	uuid[6] &= 0x0f
 	uuid[6] |= 0x5f
 

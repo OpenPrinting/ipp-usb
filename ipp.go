@@ -547,6 +547,9 @@ func (attrs ippAttrs) getBool(name string) string {
 // Value type is checked and enforced
 func (attrs ippAttrs) getAttr(t goipp.Type, name string) []goipp.Value {
 	v, ok := attrs[name]
+
+	// Note, v[0] is safe here, because IPP doesn't allow
+	// attributes without value and goipp will not let them in.
 	if ok && v[0].V.Type() == t {
 		var vals []goipp.Value
 		for i := range v {

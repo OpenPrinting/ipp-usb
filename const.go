@@ -44,6 +44,15 @@ const (
 	// in parallel with data transmission.
 	HTTPConnectionStaleTimeout = 120 * time.Second
 
+	// HTTPConnectionIdleTimeout defines how long an idle HTTP
+	// keep-alive connection may remain open while waiting for
+	// the next request.
+	//
+	// Although idle connections do not hold USB interfaces,
+	// closing them eventually helps release network and
+	// system resources.
+	HTTPConnectionIdleTimeout = 5 * time.Minute
+
 	// USBReadBufferSize defines buffer size of USB bulk reads
 	// from the printer.
 	//

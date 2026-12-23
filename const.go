@@ -29,6 +29,21 @@ const (
 	// of failed DNS-SD operation
 	DNSSdRetryInterval = 2 * time.Second
 
+	// HTTPConnectionStaleTimeout defines how long a client HTTP
+	// connection may remain inactive (no read/write activity from
+	// the client side) before it is forcibly closed.
+	//
+	// This prevents stalled clients from blocking IPP over USB
+	// interfaces indefinitely.
+	//
+	// The timeout does not apply to idle HTTP keep-alive connections,
+	// as they do not hold USB interfaces.
+	//
+	// The timeout is set conservatively to avoid breaking legitimate
+	// CUPS jobs, which may involve heavyweight image processing
+	// in parallel with data transmission.
+	HTTPConnectionStaleTimeout = 120 * time.Second
+
 	// USBReadBufferSize defines buffer size of USB bulk reads
 	// from the printer.
 	//

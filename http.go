@@ -49,7 +49,19 @@ func NewHTTPProxy(logger *Logger,
 	proxy.server = &http.Server{
 		Handler:  proxy,
 		ErrorLog: log.New(logger.LineWriter(LogError, '!'), "", 0),
+		ConnState: func(conn net.Conn, state http.ConnState) {
+			if c, ok := conn.(*noStaleConn); ok {
+				switch state {
+				case http.StateIdle:
+					c.SetIdle(true)
+				case http.StateActive:
+					c.SetIdle(false)
+				}
+			}
+		},
 	}
+
+	listener = newNoStaleListener(listener, HTTPConnectionStaleTimeout)
 
 	go func() {
 		proxy.server.Serve(listener)

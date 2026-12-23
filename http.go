@@ -193,7 +193,7 @@ func (proxy *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			url.Host = fmt.Sprintf("localhost:%d", serverAddr.Port)
 
 			status := http.StatusFound
-			if r.Method == "POST" {
+			if r.Method != "GET" && r.Method != "HEAD" {
 				status = http.StatusPermanentRedirect
 			}
 

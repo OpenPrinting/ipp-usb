@@ -226,30 +226,6 @@ func (conn ctrlsockConn) RemoteAddr() net.Addr {
 	return conn.remote
 }
 
-// Ucred returns peer credential for the connection
-// represented by ctrlsockConn.
-func (conn ctrlsockConn) Ucred() (*syscall.Ucred, error) {
-	rawConn, err := conn.SyscallConn()
-	if err != nil {
-		return nil, err
-	}
-
-	var ucred *syscall.Ucred
-	var err2 error
-	err = rawConn.Control(func(fd uintptr) {
-		ucred, err2 = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
-	})
-
-	switch {
-	case err != nil:
-		return nil, err
-	case err2 != nil:
-		return nil, err2
-	}
-
-	return ucred, nil
-}
-
 // ctrlsockListener wraps net.UnixListener and
 // adds unique remote address to each accepted connection.
 //
@@ -410,14 +386,14 @@ func ctrlsockHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ucred, err := conn.Ucred()
+	ucred, err := PeerCred(conn)
 	if err != nil {
 		ctrlsockRequestError(w, r, http.StatusInternalServerError,
 			err.Error())
 		return
 	}
 
-	Log.Debug(' ', "ctrlsock: request from UID=%v", ucred.Uid)
+	Log.Debug(' ', "ctrlsock: request from UID=%v", ucred.UID)
 
 	// Check request method
 	if r.Method != "GET" && r.Method != "POST" {
@@ -470,7 +446,7 @@ func ctrlsockHandler(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && r.URL.Path == "/get/conf":
 		mime, data, status, err = ctrlsockPOSTGetConf(rq)
 	case r.Method == "POST" && r.URL.Path == "/set/conf":
-		status, err = AuthAdminRequest(Log, int(ucred.Uid))
+		status, err = AuthAdminRequest(Log, int(ucred.UID))
 		if err == nil {
 			mime, data, status, err = ctrlsockPOSTSetConf(rq)
 		}

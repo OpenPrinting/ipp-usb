@@ -120,12 +120,18 @@ func UsbInit(nopnp bool) error {
 // libusbContext returns libusb_context. It
 // initializes context on demand.
 func libusbContext(nopnp bool) (*C.libusb_context, error) {
+	// The quick path -- context may be already initialized.
 	if atomic.LoadInt32(&libusbContextOk) != 0 {
 		return libusbContextPtr, nil
 	}
 
+	// Acquire libusbContextLock and re-check if context is already initialized.
 	libusbContextLock.Lock()
 	defer libusbContextLock.Unlock()
+
+	if atomic.LoadInt32(&libusbContextOk) != 0 {
+		return libusbContextPtr, nil
+	}
 
 	// Obtain libusb_context
 	rc := C.libusb_init(&libusbContextPtr)

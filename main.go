@@ -138,7 +138,7 @@ func parseArgv() (params RunParameters) {
 	defer func() {
 		v := recover()
 		if v != nil {
-			Log.Panic(v)
+			InitLog.Panic(v)
 		}
 	}()
 
@@ -256,6 +256,7 @@ func main() {
 
 	// Parse arguments
 	params := parseArgv()
+	Log.ToMainFile()
 
 	// Load configuration file
 	err = ConfLoad()

@@ -37,7 +37,14 @@ const (
 // Standard loggers
 var (
 	// This is the default logger
-	Log = NewLogger().ToMainFile()
+	//
+	// Normally it is written to the mail log file. However, its
+	// path can be overridden by the command line argument, so we
+	// cannot initialize it now.
+	//
+	// So for now main log is redirected to Stdout/Stderr, and
+	// will be redirected to the file as soon as possible.
+	Log = NewLogger().ToStdOutErr()
 
 	// Console logger always writes to console
 	Console = NewLogger().ToConsole()

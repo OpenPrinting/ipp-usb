@@ -191,8 +191,11 @@ func (decoder *esclCapsDecoder) decode(in io.Reader) error {
 
 	for {
 		token, err := xmlDecoder.RawToken()
-		if err != nil {
+		if err == io.EOF {
 			break
+		}
+		if err != nil {
+			return err
 		}
 
 		switch t := token.(type) {

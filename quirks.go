@@ -631,7 +631,7 @@ func (qdb *QuirksDb) readFile(file string) error {
 
 		origin := fmt.Sprintf("%s:%d", rec.File, rec.Line)
 
-		// Get Quirks structure
+		// Create Quirks structure
 		if rec.Type == IniRecordSection {
 			matchHWID = ParseHWIDPattern(rec.Section)
 			quirks = NewQuirks()
@@ -644,12 +644,6 @@ func (qdb *QuirksDb) readFile(file string) error {
 			break
 		}
 
-		if found := quirks.byName[rec.Key]; found != nil {
-			err = fmt.Errorf("%s: %q already defined at %s",
-				origin, rec.Key, found.Origin)
-			return err
-		}
-
 		q := &Quirk{
 			Origin:    origin,
 			Match:     rec.Section,
@@ -659,8 +653,21 @@ func (qdb *QuirksDb) readFile(file string) error {
 			LoadOrder: atomic.AddInt64(&quirksLoadOrder, 1),
 		}
 
-		if q.isHTTP() {
+		// Adjust q.Name for http- quirks. At this case, Name is case-insensitive.
+		isHTTP := q.isHTTP()
+		if isHTTP {
 			q.Name = strings.ToLower(q.Name)
+		}
+
+		// Check for duplicates.
+		if found := quirks.byName[rec.Key]; found != nil {
+			err = fmt.Errorf("%s: %q already defined at %s",
+				origin, rec.Key, found.Origin)
+			return err
+		}
+
+		// Parse quirk value
+		if isHTTP {
 			q.Parsed = q.RawValue
 		} else {
 			parse := quirkParse[q.Name]

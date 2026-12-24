@@ -117,7 +117,7 @@ func TestQuirksPrioritization(t *testing.T) {
 				{
 					model: "test printer",
 					name:  "blacklist",
-					value: "false",
+					value: "true",
 				},
 			},
 		},
@@ -145,7 +145,7 @@ func TestQuirksPrioritization(t *testing.T) {
 				{
 					model: "test printer",
 					name:  "blacklist",
-					value: "true",
+					value: "false",
 				},
 			},
 		},
@@ -241,7 +241,7 @@ func TestQuirksPrioritization(t *testing.T) {
 	for _, test := range tests {
 		// Populate the QuirksDb
 		qdb := QuirksDb{}
-		loadOrder := 0
+		loadOrder := int64(0)
 
 		for _, s := range test.sections {
 			quirks := NewQuirks()

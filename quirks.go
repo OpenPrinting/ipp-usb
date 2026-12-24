@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,7 +31,7 @@ type Quirk struct {
 	Name      string       // Quirk name
 	RawValue  string       // Quirk raw (not parsed) value
 	Parsed    interface{}  // Parsed Value
-	LoadOrder int          // Incremented in order of loading
+	LoadOrder int64        // Incremented in order of loading
 }
 
 // Quirk names. Use these constants instead of literal strings,
@@ -102,6 +103,12 @@ var quirkDefaultStrings = map[string]string{
 // quirkDefault contains default values for quirks, precomputed.
 var quirkDefault = make(map[string]*Quirk)
 
+// quirksLoadOrder incremented when every next quirks file is loaded.
+// It is used to prioritize quirks by the load order.
+//
+// int64 should be much more that enough to enumerate all quirks files.
+var quirksLoadOrder int64
+
 // init populates quirkDefault using quirk values from quirkDefaultStrings.
 func init() {
 	for name, value := range quirkDefaultStrings {
@@ -110,7 +117,7 @@ func init() {
 			Match:     "*",
 			Name:      name,
 			RawValue:  value,
-			LoadOrder: math.MaxInt32,
+			LoadOrder: math.MaxInt64,
 		}
 
 		parse := quirkParse[name]
@@ -334,7 +341,7 @@ func (quirks *Quirks) prioritizeAndSave(q *Quirk, weight int) {
 	case weight < prevWeight:
 
 	// Choose by load order (first loaded wins)
-	case q.LoadOrder > prev.LoadOrder:
+	case q.LoadOrder < prev.LoadOrder:
 		save = true
 	}
 
@@ -614,7 +621,6 @@ func (qdb *QuirksDb) readFile(file string) error {
 	// Load all quirks
 	var quirks *Quirks
 	var matchHWID *HWIDPattern
-	var loadOrder int
 
 	for err == nil {
 		var rec *IniRecord
@@ -650,10 +656,8 @@ func (qdb *QuirksDb) readFile(file string) error {
 			MatchHWID: matchHWID,
 			Name:      rec.Key,
 			RawValue:  rec.Value,
-			LoadOrder: loadOrder,
+			LoadOrder: atomic.AddInt64(&quirksLoadOrder, 1),
 		}
-
-		loadOrder++
 
 		if q.isHTTP() {
 			q.Name = strings.ToLower(q.Name)

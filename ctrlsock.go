@@ -249,8 +249,11 @@ type ctrlsockListener struct {
 }
 
 // ctrlsockListen returns new ctrlsockListener
-func ctrlsockListen(addr *net.UnixAddr) (*ctrlsockListener, error) {
-	ln, err := net.ListenUnix("unix", CtrlsockAddr)
+func ctrlsockListen(path string) (*ctrlsockListener, error) {
+	os.Remove(PathControlSocket)
+
+	addr := net.UnixAddr{Name: path, Net: "unix"}
+	ln, err := net.ListenUnix("unix", &addr)
 	if err != nil {
 		return nil, err
 	}
@@ -677,10 +680,8 @@ func CtrlsockStart() error {
 	}
 
 	// Listen the socket
-	os.Remove(PathControlSocket)
-
 	var err error
-	ctrlsockSocket, err = ctrlsockListen(CtrlsockAddr)
+	ctrlsockSocket, err = ctrlsockListen(PathControlSocket)
 	if err != nil {
 		return err
 	}

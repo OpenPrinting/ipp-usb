@@ -311,7 +311,8 @@ func (l *Logger) gzip(ipath, opath string) error {
 	defer ifile.Close()
 
 	// Open output file
-	ofile, err := os.OpenFile(opath, os.O_WRONLY|os.O_TRUNC|os.O_CREATE, 0644)
+	ofile, err := os.OpenFile(opath,
+		os.O_WRONLY|os.O_TRUNC|os.O_CREATE, Conf.LogFileMode)
 	if err != nil {
 		return err
 	}
@@ -678,7 +679,7 @@ func (msg *LogMessage) Flush() {
 		MakeParentDirectory(msg.logger.path)
 		var err error
 		msg.logger.out, err = os.OpenFile(msg.logger.path,
-			os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
+			os.O_WRONLY|os.O_APPEND|os.O_CREATE, Conf.LogFileMode)
 
 		if err != nil {
 			// Make sure non-typed nil is there.

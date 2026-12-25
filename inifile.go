@@ -537,6 +537,23 @@ func (rec *IniRecord) LoadUint(out *uint) error {
 	return nil
 }
 
+// LoadLogFileMode loads the octal access mode of the log files
+//
+// The owner always gets read and write permissions and nobody gets
+// execute permissions, so a mistake in the configuration cannot make
+// the logs useless.
+//
+// The destination remains untouched in a case of an error
+func (rec *IniRecord) LoadLogFileMode(out *os.FileMode) error {
+	mode, err := strconv.ParseUint(rec.Value, 8, 32)
+	if err != nil || mode > 0777 {
+		return rec.errBadValue("%q: invalid file mode", rec.Value)
+	}
+
+	*out = (os.FileMode(mode) | 0600) &^ 0111
+	return nil
+}
+
 // LoadUintRange loads unsigned integer value within the range
 // The destination remains untouched in a case of an error
 func (rec *IniRecord) LoadUintRange(out *uint, min, max uint) error {

@@ -35,6 +35,7 @@ type Configuration struct {
 	LogConsole         LogLevel       // Console  LogLevel mask
 	LogMaxFileSize     int64          // Maximum log file size
 	LogMaxBackupFiles  uint           // Count of files preserved during rotation
+	LogFileMode        os.FileMode    // Access mode of new log files
 	LogAllPrinterAttrs bool           // Get *all* printer attrs, for logging
 	ColorConsole       bool           // Enable ANSI colors on console
 	Quirks             QuirksDb       // Quirks data base
@@ -53,6 +54,7 @@ var Conf = Configuration{
 	LogConsole:         LogDebug,
 	LogMaxFileSize:     256 * 1024,
 	LogMaxBackupFiles:  5,
+	LogFileMode:        0644,
 	LogAllPrinterAttrs: false,
 	ColorConsole:       true,
 }
@@ -135,6 +137,8 @@ func confLoadInternal(path string) error {
 				err = rec.LoadSize(&Conf.LogMaxFileSize)
 			case confMatchName(rec.Key, "max-backup-files"):
 				err = rec.LoadUint(&Conf.LogMaxBackupFiles)
+			case confMatchName(rec.Key, "file-mode"):
+				err = rec.LoadLogFileMode(&Conf.LogFileMode)
 			case confMatchName(rec.Key, "get-all-printer-attrs"):
 				err = rec.LoadBool(&Conf.LogAllPrinterAttrs)
 			}

@@ -40,11 +40,26 @@ type UsbTransport struct {
 	connPoolWake   chan struct{} // Closed to wake connection waiters
 	connPool       chan *usbConn // Pool of idle connections
 	connList       []*usbConn    // All open connections
+	testing        bool          // Testing mode
 	shutdown       bool          // True while shutting down
 	connstate      *usbConnState // Connection state tracker, for logging
 	quirks         *Quirks       // Device quirks
 	timeout        time.Duration // Request timeout (0 means none)
 	timeoutExpired uint32        // Atomic; non-zero if timeout expired
+}
+
+// NewTestingUsbTransport returns UsbTransport in the minimal functional
+// mode, required for testing.
+//
+// Its functionality can be extended in the future, but for now it
+// fails all request with the ErrTesting error.
+func NewTestingUsbTransport() *UsbTransport {
+	transport := &UsbTransport{
+		log:     NewLogger().ToNowhere(),
+		quirks:  NewQuirks(),
+		testing: true,
+	}
+	return transport
 }
 
 // NewUsbTransport creates new http.RoundTripper backed by IPP-over-USB.
@@ -587,6 +602,11 @@ func (transport *UsbTransport) RoundTrip(r *http.Request) (
 // provided as a separate parameter
 func (transport *UsbTransport) RoundTripWithSession(session int,
 	rq *http.Request) (*http.Response, error) {
+
+	// Testing mode ends here
+	if transport.testing {
+		return nil, ErrTesting
+	}
 
 	// Log the request
 	transport.log.HTTPRqParams(LogDebug, '>', session, rq)

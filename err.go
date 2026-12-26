@@ -26,6 +26,7 @@ var (
 	ErrNoIppUsb     = errors.New("ipp-usb daemon not running")
 	ErrAccess       = errors.New("Access denied")
 	ErrPartialInit  = errors.New("Some parts of device not ready yet")
+	ErrTesting      = errors.New("USB transport runs in testing mode")
 )
 
 // ErrIsEOF tells if error is io.EOF, possibly wrapped by

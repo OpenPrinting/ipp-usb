@@ -63,18 +63,7 @@ func TestHTTPProxyLoopbackRedirect(t *testing.T) {
 	defer func() { Conf = saved }()
 	Conf.ConfAuthUID = nil // Everything is allowed
 
-	// The transport has no device and is shut down, so
-	// RoundTripWithSession fails with ErrShutdown (and HTTPProxy
-	// responds with 503) exactly where the request would be sent
-	// to the device.
-	//
-	// FIXME. This test assumes too much about the UsbTransport
-	// internals.
-	transport := &UsbTransport{
-		log:      NewLogger().ToNowhere(),
-		quirks:   NewQuirks(),
-		shutdown: true,
-	}
+	transport := NewTestingUsbTransport()
 
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -126,7 +115,7 @@ func TestHTTPProxyLoopbackRedirect(t *testing.T) {
 				rsp.StatusCode, test.status)
 
 		case test.status == sent && test.method != "HEAD" &&
-			!strings.Contains(string(data), ErrShutdown.Error()):
+			!strings.Contains(string(data), ErrTesting.Error()):
 			t.Errorf("%s %s (Host %s): not forwarded to device",
 				test.method, test.path, test.host)
 
@@ -224,13 +213,7 @@ func TestHTTPProxyUpgradeRejected(t *testing.T) {
 	defer func() { Conf = saved }()
 	Conf.ConfAuthUID = nil // Everything is allowed
 
-	// The transport has no device and is shut down, so a request
-	// that is not rejected fails with ErrShutdown instead
-	transport := &UsbTransport{
-		log:      NewLogger().ToNowhere(),
-		quirks:   NewQuirks(),
-		shutdown: true,
-	}
+	transport := NewTestingUsbTransport()
 
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

@@ -7,4 +7,43 @@ Requires=ipp-usb.socket
 
 [Service]
 Type=simple
+ExecStartPre=+/bin/mkdir -p /var/ipp-usb
 ExecStart=/sbin/ipp-usb udev
+
+# The daemon parses data from USB devices and from HTTP clients, so don't let
+# it access more than it needs.
+#
+# It needs no capabilities, as it only uses files that belong to root
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+
+# Only log and state files can be written. If other paths are set with the
+# command-line options, they must be added to ReadWritePaths
+LogsDirectory=ipp-usb
+ReadWritePaths=-/var/ipp-usb
+ProtectSystem=strict
+ReadOnlyPaths=/proc /sys
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh -/var/spool
+
+# USB devices are the only accessible devices
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+
+# TCP, control socket and D-Bus, udev events and lookup of the TCP client UID
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

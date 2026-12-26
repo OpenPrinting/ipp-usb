@@ -255,9 +255,9 @@ sudo podman run -d \
   -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
   -v /run/udev:/run/udev:ro \
   -v ipp-usb-etc:/etc/ipp-usb \
-  -v ipp-usb-state:/var/ipp-usb \
+  -v ipp-usb-var:/var/ipp-usb \
   -v ipp-usb-logs:/var/log/ipp-usb \
-  ghcr.io/openprinting/ipp-usb:latest
+  ghcr.io/openprinting/ipp-usb:0.9
 ```
 
 (Replace `podman` with `docker` if using Docker.)

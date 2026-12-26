@@ -234,10 +234,18 @@ start ipp-usb when needed.
 
 ### Quick Start (Podman or Docker)
 
-`ipp-usb` needs access to USB devices (`/dev/bus/usb`), the host D-Bus system socket (`/run/dbus/system_bus_socket`) for Avahi DNS-SD advertisement, and host networking (`--network=host`) so discovered printers are reachable on `localhost` and the local network:
+`ipp-usb` needs access to USB devices (`/dev/bus/usb`), the host D-Bus system socket (`/run/dbus/system_bus_socket`) for Avahi DNS-SD advertisement, and host networking (`--network=host`) so discovered printers are reachable on `localhost` and the local network.
+
+If the host has the `ipp-usb` package installed (Fedora and Silverblue ship it), its `ipp-usb.service` claims the printer first. Mask it before starting the container:
 
 ```sh
-podman run -d \
+sudo systemctl mask --now ipp-usb.service
+```
+
+Then start the container as root (`--device-cgroup-rule` is not available to rootless containers):
+
+```sh
+sudo podman run -d \
   --name ipp-usb \
   --restart unless-stopped \
   --network host \
@@ -261,8 +269,10 @@ A ready-to-use Podman Quadlet unit is provided at [packaging/quadlet/ipp-usb.con
 ```sh
 sudo install -D -m 0644 packaging/quadlet/ipp-usb.container /etc/containers/systemd/ipp-usb.container
 sudo systemctl daemon-reload
-sudo systemctl enable --now ipp-usb.service
+sudo systemctl start ipp-usb.service
 ```
+
+Quadlet units cannot be enabled with `systemctl enable`; the unit's `[Install]` section already starts it at boot. The generated `ipp-usb.service` takes the place of the host package's service of the same name, so do not mask the host service here: a mask would hide the Quadlet unit too.
 
 ### Building Locally
 

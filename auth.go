@@ -294,7 +294,7 @@ func AuthHTTPRequest(log *Logger,
 	}
 
 	log.Debug(' ', "auth: operation requested: %s (HTTP %s %s)",
-		ops, rq.Method, rq.URL)
+		ops, rq.Method, httpRedactedURL(rq.URL))
 
 	// Check if client and server addresses are both local
 	addrs, err := net.InterfaceAddrs()

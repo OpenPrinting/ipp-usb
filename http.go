@@ -258,7 +258,8 @@ func (proxy *HTTPProxy) httpRedirect(session int, w http.ResponseWriter, r *http
 	w.Header().Set("Location", location.String())
 	w.WriteHeader(status)
 
-	proxy.log.HTTPDebug(' ', session, "redirected to %s", location)
+	proxy.log.HTTPDebug(' ', session, "redirected to %s",
+		httpRedactedURL(location))
 }
 
 // Set response headers to disable cacheing
@@ -340,4 +341,32 @@ func httpRedactedHeader(src http.Header) http.Header {
 	}
 
 	return dst
+}
+
+// httpRedactedURL returns a copy of src with user name, password and
+// values of the query parameters redacted for safe logging.
+//
+// Path and parameter names are preserved, in their original order and
+// spelling. The query is not decoded, so it doesn't need to be valid.
+// Only '&' separates parameters: ';' may be a part of the value.
+func httpRedactedURL(src *url.URL) *url.URL {
+	if src == nil {
+		return nil
+	}
+
+	dst := *src
+	if dst.User != nil {
+		dst.User = url.User("[REDACTED]")
+	}
+
+	params := strings.Split(dst.RawQuery, "&")
+	for i, param := range params {
+		eq := strings.IndexByte(param, '=')
+		if eq >= 0 && param[eq+1:] != "" {
+			params[i] = param[:eq+1] + "[REDACTED]"
+		}
+	}
+	dst.RawQuery = strings.Join(params, "&")
+
+	return &dst
 }

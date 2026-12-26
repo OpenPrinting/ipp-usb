@@ -506,6 +506,7 @@ func (msg *LogMessage) HTTPRequest(level LogLevel, prefix byte,
 
 	// Clone request, drop body
 	rq = rq.WithContext(context.Background())
+	rq.URL = httpRedactedURL(rq.URL)
 	rq.Header = httpRedactedHeader(rq.Header)
 	rq.Body = struct{ io.ReadCloser }{http.NoBody}
 
@@ -572,7 +573,8 @@ func (msg *LogMessage) HTTPResponse(level LogLevel, prefix byte,
 func (msg *LogMessage) HTTPRqParams(level LogLevel, prefix byte,
 	session int, rq *http.Request) *LogMessage {
 
-	msg.Add(level, prefix, "HTTP[%3.3d]: %s %s", session, rq.Method, rq.URL)
+	msg.Add(level, prefix, "HTTP[%3.3d]: %s %s", session, rq.Method,
+		httpRedactedURL(rq.URL))
 
 	return msg
 }
@@ -582,7 +584,7 @@ func (msg *LogMessage) HTTPRspStatus(level LogLevel, prefix byte,
 	session int, rq *http.Request, rsp *http.Response) *LogMessage {
 
 	msg.Add(level, prefix, "HTTP[%3.3d]: %s %s - %s",
-		session, rq.Method, rq.URL, rsp.Status)
+		session, rq.Method, httpRedactedURL(rq.URL), rsp.Status)
 
 	return msg
 }

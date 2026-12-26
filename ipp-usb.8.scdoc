@@ -335,6 +335,17 @@ Logging parameters are all in the *[logging]* section:
   max-file-size    = 256K
   max-backup-files = 5
 
+  # Access mode of the log files, as an octal number.
+  #
+  # Potentially sensitive information, like the HTTP authentication
+  # headers, is redacted in the logs, so the 0644 default is safe
+  # and keeps the logs readable for troubleshooting. Downstreams
+  # with a stricter security policy may prefer 0600.
+  #
+  # Read and write permissions of the file owner (0600) are always
+  # added and execute permissions (0111) are always dropped.
+  file-mode = 0644
+
   # Enable or disable ANSI colors on console
   console-color = enable # enable | disable
 

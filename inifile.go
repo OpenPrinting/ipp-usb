@@ -537,6 +537,29 @@ func (rec *IniRecord) LoadUint(out *uint) error {
 	return nil
 }
 
+// LoadFileMode loads file access mode, written as an octal number
+//
+// Read and write permissions of the file owner (0600) are implicitly
+// added and execute permissions (0111) are implicitly dropped, so a
+// mistake in the configuration file cannot make the file unusable
+// for its owner or executable
+//
+// The destination remains untouched in a case of an error
+func (rec *IniRecord) LoadFileMode(out *os.FileMode) error {
+	mode, err := strconv.ParseUint(rec.Value, 8, 32)
+	if err != nil {
+		return rec.errBadValue("%q: invalid file mode", rec.Value)
+	}
+
+	if mode > 0777 {
+		return rec.errBadValue("must be in range 0...0777")
+	}
+
+	*out = (os.FileMode(mode) &^ 0111) | 0600
+
+	return nil
+}
+
 // LoadUintRange loads unsigned integer value within the range
 // The destination remains untouched in a case of an error
 func (rec *IniRecord) LoadUintRange(out *uint, min, max uint) error {

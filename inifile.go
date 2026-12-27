@@ -614,6 +614,16 @@ func (rec *IniRecord) LoadAuthUIDRules(out *[]*AuthUIDRule) error {
 		rules = append(rules, rule)
 	}
 
+	// Reject a record that has added no rules.
+	//
+	// The nil destination means that [auth uid] is not configured at
+	// all, and AuthUID allows everything to everybody at this case,
+	// so a record that lists no users and groups would silently
+	// disable authentication instead of restricting it.
+	if len(rules) == 0 {
+		return rec.errBadValue("no users or groups specified")
+	}
+
 	// Save results
 	*out = append(*out, rules...)
 	return nil

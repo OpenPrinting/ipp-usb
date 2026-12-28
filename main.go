@@ -12,7 +12,9 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/user"
 	"sort"
+	"strconv"
 	"syscall"
 )
 
@@ -324,9 +326,16 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Check user privileges
-	if os.Geteuid() != 0 {
-		InitLog.Exit(0, "This program requires root privileges")
+	// The systemd service has its own account and gets USB access
+	// through the lp group. Keep the root check for other modes.
+	if uid := os.Geteuid(); uid != 0 {
+		if params.Mode != RunUdev {
+			InitLog.Exit(0, "This program requires root privileges")
+		}
+		daemon, err := user.Lookup("ipp-usb")
+		if err != nil || daemon.Uid != strconv.Itoa(uid) {
+			InitLog.Exit(0, "Run udev mode as root or ipp-usb")
+		}
 	}
 
 	// If mode is "check", we are done

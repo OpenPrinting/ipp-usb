@@ -493,6 +493,26 @@ Building is really simple:
 Then you may `make install` or just try to run `./ipp-usb` directly from
 the build directory
 
+### Installing the systemd service
+
+The service runs as `ipp-usb`. The udev rules give the `lp` group access
+to supported USB devices. The service joins this group when it starts.
+
+Packages should install the sysusers.d and tmpfiles.d files from
+`make install` and create the account before starting the service.
+A direct `make install` runs `systemd-sysusers ipp-usb.conf` when available.
+A staged install with `DESTDIR` leaves the build host unchanged.
+
+Keep `/var/ipp-usb` and `/var/log/ipp-usb` for this service only.
+On upgrade, the service takes ownership of both directories and their
+contents, including the lock and device state created by root.
+
+Keep the configuration and local quirks owned by the administrator.
+The `ipp-usb` account needs to read them and traverse their directories.
+Users running `ipp-usb status` also need to read the configuration.
+If you override writable paths, grant the account access and add those
+directories to `ReadWritePaths` in the service drop-in.
+
 ## Avahi Notes (exposing printer to localhost)
 
 IPP-over-USB normally exposes printer to localhost only, hence it

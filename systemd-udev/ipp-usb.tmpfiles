@@ -1,0 +1,4 @@
+# The control socket, device state and lock live here. Older versions
+# created the state files and the 0600 lock as root.
+d /var/ipp-usb 0755 ipp-usb ipp-usb -
+Z /var/ipp-usb -    ipp-usb ipp-usb -

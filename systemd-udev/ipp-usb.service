@@ -7,28 +7,27 @@ Requires=ipp-usb.socket
 
 [Service]
 Type=simple
-ExecStartPre=+/bin/mkdir -p /var/ipp-usb
+User=ipp-usb
+# 71-ipp-usb.rules gives the lp group access to supported USB devices.
+SupplementaryGroups=lp
+ExecStartPre=+/usr/bin/systemd-tmpfiles --create ipp-usb.conf
 ExecStart=/sbin/ipp-usb udev
 
 # The daemon parses data from USB devices and from HTTP clients, so don't let
 # it access more than it needs.
-#
-# It needs no capabilities, as it only uses files that belong to root
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 
-# Only log and state files can be written. If other paths are set with the
-# command-line options, they must be added to ReadWritePaths
+# Custom writable paths need both ipp-usb ownership and ReadWritePaths.
 LogsDirectory=ipp-usb
 ReadWritePaths=-/var/ipp-usb
 ProtectSystem=strict
 ReadOnlyPaths=/proc /sys
 ProtectHome=yes
 PrivateTmp=yes
-# Fedora SELinux policy can deny mounts over /etc/shadow and /etc/gshadow.
 InaccessiblePaths=-/etc/ssh -/var/spool
 
-# USB devices are the only accessible devices
+# Allow libusb to open USB device nodes.
 DevicePolicy=closed
 DeviceAllow=char-usb_device rw
 

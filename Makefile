@@ -25,6 +25,11 @@ man:	$(MANPAGES)
 install: all
 	install -s -D -t $(PREFIX)/sbin ipp-usb
 	install -m 644 -D -t $(PREFIX)/lib/udev/rules.d systemd-udev/*.rules
+	install -m 644 -D systemd-udev/ipp-usb.sysusers $(PREFIX)/usr/lib/sysusers.d/ipp-usb.conf
+	install -m 644 -D systemd-udev/ipp-usb.tmpfiles $(PREFIX)/usr/lib/tmpfiles.d/ipp-usb.conf
+ifeq ($(PREFIX),)
+	if command -v systemd-sysusers >/dev/null; then systemd-sysusers ipp-usb.conf; fi
+endif
 	install -m 644 -D -t $(PREFIX)/lib/systemd/system systemd-udev/*.service
 	install -m 644 -D -t $(PREFIX)/lib/systemd/system systemd-udev/*.socket
 	install -m 644 -D -t $(PREFIX)/etc/ipp-usb ipp-usb.conf

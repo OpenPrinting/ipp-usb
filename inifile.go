@@ -206,13 +206,16 @@ func (ini *IniFile) token(delimiter rune, linecont bool) (byte, string, error) {
 			} else if ini.iscomment(c) {
 				state = prsComment
 			} else if c == '\\' && linecont {
-				c2, _ := ini.getc()
-				if c2 == '\n' {
+				c2, err2 := ini.getc()
+				if err2 == nil && c2 == '\n' {
 					ini.buf.Truncate(ini.buf.Len() - trailingSpace)
 					trailingSpace = 0
 					state = prsSkipSpace
 				} else {
-					ini.ungetc(c2)
+					if err2 == nil {
+						ini.ungetc(c2)
+					}
+					ini.buf.WriteByte(c)
 				}
 			} else {
 				ini.buf.WriteByte(c)

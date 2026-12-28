@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // DNSSdTxtItem represents a single TXT record item
@@ -212,8 +213,12 @@ func (publisher *DNSSdPublisher) instance(suffix int) string {
 	}
 
 	const MaxDNSSDName = 63
-	if len(name)+len(strSuffix) > MaxDNSSDName {
-		name = name[:MaxDNSSDName-len(strSuffix)]
+	maxNameLen := MaxDNSSDName - len(strSuffix)
+	if len(name) > maxNameLen {
+		for maxNameLen > 0 && !utf8.RuneStart(name[maxNameLen]) {
+			maxNameLen--
+		}
+		name = name[:maxNameLen]
 	}
 
 	return name + strSuffix

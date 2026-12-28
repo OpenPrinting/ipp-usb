@@ -38,7 +38,7 @@ var (
 	PathExecutableDir string
 
 	// List of configuration directories.
-	// Initialized by PathInit():
+	// Initialized by PathsInit():
 	//   DefaultPathConfDir + ":" + PathExecutableDir
 	PathConfDirList string
 

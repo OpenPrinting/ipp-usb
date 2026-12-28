@@ -74,7 +74,6 @@ func EsclService(log *LogMessage, services *DNSSdServices,
 		decoder.uuid = usbinfo.UUID()
 	}
 
-	// If we have no data, assume eSCL response was invalud
 	// If we miss some essential data, assume eSCL response was invalid
 	switch {
 	case decoder.version == "":
@@ -84,7 +83,7 @@ func EsclService(log *LogMessage, services *DNSSdServices,
 	case len(decoder.pdl) == 0:
 		err = errors.New("missed pwg:DocumentFormat")
 	case !(decoder.platen || decoder.adf):
-		err = errors.New("missed pwg:DocumentFormat")
+		err = errors.New("missed scan:Platen or scan:Adf")
 	}
 
 	if err != nil {

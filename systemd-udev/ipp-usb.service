@@ -25,7 +25,8 @@ ProtectSystem=strict
 ReadOnlyPaths=/proc /sys
 ProtectHome=yes
 PrivateTmp=yes
-InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh -/var/spool
+# Fedora SELinux policy can deny mounts over /etc/shadow and /etc/gshadow.
+InaccessiblePaths=-/etc/ssh -/var/spool
 
 # USB devices are the only accessible devices
 DevicePolicy=closed

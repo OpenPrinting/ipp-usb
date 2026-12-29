@@ -121,7 +121,10 @@ type ctrlsockCONFData struct {
 }
 
 // ctrlsockCONFDatafromDevState fills ctrlsockCONFData from
-// the DevState structure
+// the DevState structure.
+//
+// This function assumes that DevState lock is acquired by
+// the caller.
 func ctrlsockCONFDatafromDevState(state *DevState) ctrlsockCONFData {
 	disabled := state.Disabled
 	data := ctrlsockCONFData{
@@ -129,7 +132,7 @@ func ctrlsockCONFDatafromDevState(state *DevState) ctrlsockCONFData {
 		MFG:      state.MFG,
 		SN:       state.SN,
 		HWID:     state.HWID,
-		URI:      state.URIString(),
+		URI:      state.URIStringLocked(),
 		Disabled: &disabled,
 	}
 	return data
@@ -588,12 +591,13 @@ func ctrlsockPOSTGetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 	items := make([]ctrlsockCONFData, 0, len(states))
 
 	for _, state := range states {
-		if state.MDL == "" || state.MFG == "" || state.SN == "" {
-			continue
-		}
+		if !state.IsLegacy() {
+			state.Lock()
+			item := ctrlsockCONFDatafromDevState(state)
+			state.Unlock()
 
-		item := ctrlsockCONFDatafromDevState(state)
-		items = append(items, item)
+			items = append(items, item)
+		}
 	}
 
 	response := ctrlsockJSONResponse{Data: items}
@@ -614,7 +618,7 @@ func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 	case rq.HWID != "" && rq.SN != "":
 	case rq.URI != "":
 	default:
-		err = errors.New("ambiguous request")
+		err = errors.New("missed or ambiguous device selection")
 	}
 
 	response := ctrlsockJSONResponse{}
@@ -624,22 +628,23 @@ func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 			err = errors.New("device not found")
 		} else {
 			state := states[0]
-			save := false
-
 			if rq.Disabled != nil {
+				state.Lock()
+				uri := state.URILocked()
 				state.Disabled = *rq.Disabled
-				save = true
-			}
+				err = state.Save()
 
-			if save {
-				err = PnPUpdateState(state)
 				if err == nil {
-					state.Save()
-				}
-			}
+					if *rq.Disabled {
+						PnPDisableDevice(uri)
+					} else {
+						PnPEnableDevice(uri)
+					}
 
-			if err == nil {
-				response.Data = ctrlsockCONFDatafromDevState(state)
+					response.Data = ctrlsockCONFDatafromDevState(state)
+				}
+
+				state.Unlock()
 			}
 		}
 	}

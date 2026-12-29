@@ -344,8 +344,3 @@ func (info UsbDeviceInfo) UUID() string {
 		uuid[8], uuid[9], uuid[10], uuid[11],
 		uuid[12], uuid[13], uuid[14], uuid[15])
 }
-
-// Comment returns a short comment, describing a device
-func (info UsbDeviceInfo) Comment() string {
-	return info.LegacyMakeAndModel() + " serial=" + info.SerialNumber
-}

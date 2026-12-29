@@ -938,6 +938,10 @@ func (iface *UsbInterface) SoftReset() error {
 func (iface *UsbInterface) Send(ctx context.Context,
 	data []byte) (n int, err error) {
 
+	if len(data) == 0 {
+		return 0, nil
+	}
+
 	// Don't even bother to send, if context already expired
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
@@ -1001,6 +1005,10 @@ func (iface *UsbInterface) Send(ctx context.Context,
 // that fits the provided buffer, LIBUSB_ERROR_OVERFLOW error may occur
 func (iface *UsbInterface) Recv(ctx context.Context,
 	data []byte) (n int, err error) {
+
+	if len(data) == 0 {
+		return 0, nil
+	}
 
 	// Don't even bother to recv, if context already expired
 	if ctx.Err() != nil {

@@ -255,11 +255,11 @@ func (caps UsbIppBasicCaps) String() string {
 func (info UsbDeviceInfo) CheckMissed() error {
 	switch {
 	case info.Manufacturer == "":
-		return errors.New("missed Manufacturer string")
+		return errors.New("missing Manufacturer string")
 	case info.ProductName == "":
-		return errors.New("missed ProductName string")
+		return errors.New("missing ProductName string")
 	case info.SerialNumber == "":
-		return errors.New("missed SerialNumber string")
+		return errors.New("missing SerialNumber string")
 	}
 
 	return nil

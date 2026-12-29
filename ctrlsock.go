@@ -618,7 +618,7 @@ func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 	case rq.HWID != "" && rq.SN != "":
 	case rq.URI != "":
 	default:
-		err = errors.New("missed or ambiguous device selection")
+		err = errors.New("missing or ambiguous device selector")
 	}
 
 	response := ctrlsockJSONResponse{}

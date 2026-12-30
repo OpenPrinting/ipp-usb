@@ -47,6 +47,8 @@ type dnssdSysdep struct {
 	client     *C.AvahiClient     // Avahi client
 	egroup     *C.AvahiEntryGroup // Avahi entry group
 	statusChan chan DNSSdStatus   // Status notifications channel
+	halted     chan struct{}      // Closed on Halt to unblock notify()
+	haltOnce   sync.Once
 }
 
 // dnssdSysdepErr implements error interface on a top of
@@ -73,6 +75,7 @@ func newDnssdSysdep(log *Logger, instance string,
 		log:        log,
 		instance:   instance,
 		statusChan: make(chan DNSSdStatus, 10),
+		halted:     make(chan struct{}),
 	}
 
 	// Obtain index of loopback interface
@@ -243,6 +246,7 @@ ERROR:
 // but sysdep.Chan() remains valid, though no notifications
 // will be pushed there anymore
 func (sysdep *dnssdSysdep) Halt() {
+	sysdep.haltOnce.Do(func() { close(sysdep.halted) })
 	avahiThreadLock()
 	sysdep.haltLocked()
 	avahiThreadUnlock()
@@ -279,7 +283,10 @@ func (sysdep *dnssdSysdep) haltLocked() {
 
 // Push status change notification
 func (sysdep *dnssdSysdep) notify(status DNSSdStatus) {
-	sysdep.statusChan <- status
+	select {
+	case sysdep.statusChan <- status:
+	case <-sysdep.halted:
+	}
 }
 
 // avahiTxtRecord converts DNSSdTxtRecord to AvahiStringList

@@ -93,9 +93,10 @@ func DeviceIDParse(s string) *DeviceID {
 func (devid *DeviceID) Get(key string) *DeviceIDRecord {
 	key = strings.ToUpper(key)
 
-	for _, rec := range devid.Records {
+	for i := range devid.Records {
+		rec := &devid.Records[i]
 		if strings.ToUpper(rec.Key) == key {
-			return &rec
+			return rec
 		}
 	}
 	return nil

@@ -30,11 +30,11 @@ var (
 	PathDevStateDir = DefaultPathDevStateDir
 
 	// Path to the program's executable file.
-	// Initialized by PathInit()
+	// Initialized by PathsInit()
 	PathExecutableFile string
 
 	// Path to the directory that contains the executable file.
-	// Initialized by PathInit()
+	// Initialized by PathsInit()
 	PathExecutableDir string
 
 	// List of configuration directories.

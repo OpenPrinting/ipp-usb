@@ -193,6 +193,9 @@ func (publisher *DNSSdPublisher) Unpublish() {
 
 // Build service instance name with optional collision-resolution suffix
 func (publisher *DNSSdPublisher) instance(suffix int) string {
+	publisher.DevState.Lock()
+	defer publisher.DevState.Unlock()
+
 	name := publisher.DevState.DNSSdName
 	strSuffix := ""
 
@@ -250,10 +253,13 @@ func (publisher *DNSSdPublisher) goroutine() {
 			switch status {
 			case DNSSdSuccess:
 				publisher.Log.Info(' ', "DNS-SD: %s: published", instance)
+
+				publisher.DevState.Lock()
 				if instance != publisher.DevState.DNSSdOverride {
 					publisher.DevState.DNSSdOverride = instance
 					publisher.DevState.Save()
 				}
+				publisher.DevState.Unlock()
 
 			case DNSSdCollision:
 				publisher.Log.Error(' ', "DNS-SD: %s: name collision",

@@ -71,7 +71,7 @@ func ParseHWIDPattern(pattern string) *HWIDPattern {
 // quirks, if there are multiple matches, as more or less specific
 // (the more the weight, the more specific the quirk is).
 //
-// The matching weight is the math.MaxInt32 for the exact match (VID+PID)
+// The matching weight is 1000 for the exact match (VID+PID)
 // and 1 for the wildcard match (VID only). It makes the exact match to
 // be considered as very specific, while wildcard match to be considered
 // only slightly more specific, that the all-wildcard (i.e., the default)

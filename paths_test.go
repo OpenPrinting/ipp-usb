@@ -86,4 +86,12 @@ func TestDefaultPaths(t *testing.T) {
 		t.Errorf("PathDevStateDir = %q, want %q",
 			PathDevStateDir, DefaultPathDevStateDir)
 	}
+	if !strings.HasPrefix(PathLockFile, DefaultPathLockDir) {
+		t.Errorf("PathLockFile = %q, want prefix %q",
+			PathLockFile, DefaultPathLockDir)
+	}
+	if !strings.HasPrefix(PathControlSocket, DefaultPathProgState) {
+		t.Errorf("PathControlSocket = %q, want prefix %q",
+			PathControlSocket, DefaultPathProgState)
+	}
 }

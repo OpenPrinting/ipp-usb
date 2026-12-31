@@ -76,4 +76,13 @@ func TestHWIDPatternMatch(t *testing.T) {
 	if got := wild.Match(0x04a9, 0x1234); got != -1 {
 		t.Errorf("wild.Match(0x04a9, 0x1234) = %d, want -1", got)
 	}
+
+	minPat := ParseHWIDPattern("0000:0000")
+	maxPat := ParseHWIDPattern("ffff:ffff")
+	if got := minPat.Match(0x0000, 0x0000); got != 1000 {
+		t.Errorf("minPat.Match(0x0000, 0x0000) = %d, want 1000", got)
+	}
+	if got := maxPat.Match(0xffff, 0xffff); got != 1000 {
+		t.Errorf("maxPat.Match(0xffff, 0xffff) = %d, want 1000", got)
+	}
 }

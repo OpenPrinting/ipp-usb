@@ -174,10 +174,18 @@ func TestEsclCapsDecoder(t *testing.T) {
 			if dec.representation != tt.wantRepr {
 				t.Errorf("representation = %q, want %q", dec.representation, tt.wantRepr)
 			}
+			if len(dec.cs) != len(tt.wantCS) {
+				t.Errorf("got %d color modes (%v), want %d (%v)",
+					len(dec.cs), dec.cs, len(tt.wantCS), tt.wantCS)
+			}
 			for _, cs := range tt.wantCS {
 				if _, ok := dec.cs[cs]; !ok {
 					t.Errorf("missing expected color mode %q", cs)
 				}
+			}
+			if len(dec.pdl) != len(tt.wantPDL) {
+				t.Errorf("got %d document formats (%v), want %d (%v)",
+					len(dec.pdl), dec.pdl, len(tt.wantPDL), tt.wantPDL)
 			}
 			for _, pdl := range tt.wantPDL {
 				if _, ok := dec.pdl[pdl]; !ok {
@@ -232,6 +240,15 @@ func TestEsclServiceValidationAndUUIDFallback(t *testing.T) {
   </scan:Platen>
 </scan:ScannerCapabilities>`,
 			wantErrSub: "missing pwg:DocumentFormat",
+		},
+		{
+			name: "neither Platen nor ADF",
+			xml: `<scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+  <pwg:Version>2.0</pwg:Version>
+  <scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode></scan:ColorModes>
+  <scan:DocumentFormats><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat></scan:DocumentFormats>
+</scan:ScannerCapabilities>`,
+			wantErrSub: "missing scan:ColorMode",
 		},
 		{
 			name: "missing pwg:UUID falls back to usbinfo.UUID()",

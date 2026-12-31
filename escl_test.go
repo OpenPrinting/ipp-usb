@@ -40,7 +40,7 @@ func TestEsclCapsDecoder(t *testing.T) {
 			xml: `<?xml version="1.0" encoding="UTF-8"?>
 <scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
   <pwg:Version>2.6</pwg:Version>
-  <pwg:UUID>12345678-1234-1234-1234-1234567890ab</pwg:UUID>
+  <scan:UUID>12345678-1234-1234-1234-1234567890ab</scan:UUID>
   <scan:AdminURI>http://localhost/admin</scan:AdminURI>
   <scan:IconURI>http://localhost/icon.png</scan:IconURI>
   <scan:Platen>
@@ -55,6 +55,7 @@ func TestEsclCapsDecoder(t *testing.T) {
           <scan:DocumentFormats>
             <pwg:DocumentFormat>application/pdf</pwg:DocumentFormat>
             <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
+            <scan:DocumentFormatExt>image/tiff</scan:DocumentFormatExt>
           </scan:DocumentFormats>
         </scan:SettingProfile>
       </scan:SettingProfiles>
@@ -68,11 +69,11 @@ func TestEsclCapsDecoder(t *testing.T) {
 			wantPlaten:   true,
 			wantADF:      true,
 			wantDuplex:   true,
-			wantUUID:     "",
+			wantUUID:     "12345678-1234-1234-1234-1234567890ab",
 			wantAdminURL: "http://localhost/admin",
 			wantRepr:     "http://localhost/icon.png",
 			wantCS:       []string{"color", "grayscale", "binary"},
-			wantPDL:      []string{"application/pdf", "image/jpeg"},
+			wantPDL:      []string{"application/pdf", "image/jpeg", "image/tiff"},
 		},
 		{
 			name: "platen-only scanner without ADF or Duplex",
@@ -287,8 +288,34 @@ func TestEsclServiceValidationAndUUIDFallback(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EsclService() unexpected error: %v", err)
 			}
-			if tt.wantUUIDSet && len(services) == 0 {
-				t.Fatalf("expected DNS-SD service to be registered")
+			if tt.wantUUIDSet {
+				if len(services) != 1 {
+					t.Fatalf("got %d services, want 1", len(services))
+				}
+				svc := services[0]
+				if svc.Type != "_uscan._tcp" {
+					t.Errorf("service type = %q, want %q", svc.Type, "_uscan._tcp")
+				}
+				txt := make(map[string]string, len(svc.Txt))
+				for _, item := range svc.Txt {
+					txt[item.Key] = item.Value
+				}
+				wantTxt := map[string]string{
+					"duplex":  "F",
+					"is":      "platen",
+					"cs":      "color",
+					"pdl":     "image/jpeg",
+					"UUID":    usbinfo.UUID(),
+					"ty":      usbinfo.ProductName,
+					"rs":      "eSCL",
+					"vers":    "2.0",
+					"txtvers": "1",
+				}
+				for k, want := range wantTxt {
+					if got := txt[k]; got != want {
+						t.Errorf("TXT %s = %q, want %q", k, got, want)
+					}
+				}
 			}
 		})
 	}
@@ -318,5 +345,34 @@ func TestEsclServiceHTTPError(t *testing.T) {
 	}
 	if status != http.StatusServiceUnavailable {
 		t.Errorf("httpstatus = %d, want %d", status, http.StatusServiceUnavailable)
+	}
+}
+
+// TestEsclUUIDPrecedence verifies that an IPP-provided UUID takes precedence
+// over scan:UUID in the eSCL XML response, and that scan:UUID is normalized
+// when no IPP UUID is supplied.
+func TestEsclUUIDPrecedence(t *testing.T) {
+	xmlData := `<scan:ScannerCapabilities>
+  <scan:UUID>urn:uuid:12345678-1234-1234-1234-1234567890AB</scan:UUID>
+  <pwg:Version>2.0</pwg:Version>
+</scan:ScannerCapabilities>`
+
+	decNoIPP := newEsclCapsDecoder(nil)
+	if err := decNoIPP.decode(bytes.NewBufferString(xmlData)); err != nil {
+		t.Fatalf("decode() error = %v", err)
+	}
+	if want := "12345678-1234-1234-1234-1234567890ab"; decNoIPP.uuid != want {
+		t.Errorf("uuid without ippinfo = %q, want %q", decNoIPP.uuid, want)
+	}
+
+	ippinfo := &IppPrinterInfo{
+		UUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+	}
+	decWithIPP := newEsclCapsDecoder(ippinfo)
+	if err := decWithIPP.decode(bytes.NewBufferString(xmlData)); err != nil {
+		t.Fatalf("decode() error = %v", err)
+	}
+	if decWithIPP.uuid != ippinfo.UUID {
+		t.Errorf("uuid with ippinfo = %q, want %q", decWithIPP.uuid, ippinfo.UUID)
 	}
 }

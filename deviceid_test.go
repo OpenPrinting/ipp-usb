@@ -108,4 +108,16 @@ func TestDeviceIDLookup(t *testing.T) {
 	if got := devid.Model(); got != "ET-2750" {
 		t.Errorf("Model() = %q, want %q", got, "ET-2750")
 	}
+
+	// Long-form MANUFACTURER and MODEL keys
+	longID := DeviceIDParse("MANUFACTURER:Brother;MODEL:HL-L2350DW;SERN:U64964;")
+	if got := longID.Manufacturer(); got != "Brother" {
+		t.Errorf("long-form Manufacturer() = %q, want %q", got, "Brother")
+	}
+	if got := longID.Model(); got != "HL-L2350DW" {
+		t.Errorf("long-form Model() = %q, want %q", got, "HL-L2350DW")
+	}
+	if got := longID.GetString("SERN"); got != "U64964" {
+		t.Errorf("GetString(\"SERN\") = %q, want %q", got, "U64964")
+	}
 }

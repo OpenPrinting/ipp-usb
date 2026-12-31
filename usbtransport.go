@@ -857,7 +857,6 @@ func (wrap *usbRequestBodyWrapper) Read(buf []byte) (int, error) {
 	if err != nil {
 		wrap.log.HTTPDebug('>', wrap.session,
 			"request body: got %d bytes; %s", wrap.count, err)
-		err = io.EOF
 		wrap.drained = true
 	}
 

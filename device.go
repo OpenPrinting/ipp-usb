@@ -141,25 +141,27 @@ func NewDevice(desc UsbDeviceDesc) (*Device, *URI, error) {
 	// Update device state, if name changed
 	dev.UsbTransport.GetState().SetDNSSdName(dnssdName)
 
-	// Obtain DNS-SD info for eSCL
-	httpstatus, err = EsclService(log, &dnssdServices,
-		dev.UsbTransport.HTTPPort(),
-		info, ippinfo, dev.HTTPClient)
+	// Obtain DNS-SD info for eSCL unless disabled by quirk
+	if !quirks.GetDisableScan() {
+		httpstatus, err = EsclService(log, &dnssdServices,
+			dev.UsbTransport.HTTPPort(),
+			info, ippinfo, dev.HTTPClient)
 
-	if err != nil {
-		dev.Log.Error('!', "ESCL: %s", err)
+		if err != nil {
+			dev.Log.Error('!', "ESCL: %s", err)
 
-		canRetry := httpstatus != 0 || ErrIsEOF(err)
-		if canRetry && canScan && quirks.GetInitRetryPartial() {
-			dev.Log.Begin().
-				Info(' ', "Scanner not ready (HTTP status %d)",
-					httpstatus).
-				Info(' ', "Retrying due to the %q quirk",
-					QuirkNmInitRetryPartial).
-				Commit()
+			canRetry := httpstatus != 0 || ErrIsEOF(err)
+			if canRetry && canScan && quirks.GetInitRetryPartial() {
+				dev.Log.Begin().
+					Info(' ', "Scanner not ready (HTTP status %d)",
+						httpstatus).
+					Info(' ', "Retrying due to the %q quirk",
+						QuirkNmInitRetryPartial).
+					Commit()
 
-			err = ErrPartialInit
-			goto ERROR
+				err = ErrPartialInit
+				goto ERROR
+			}
 		}
 	}
 

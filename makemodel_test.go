@@ -45,6 +45,8 @@ func TestMakeAndModel(t *testing.T) {
 		{"HP", "LaserJet M426fdn", "HP LaserJet M426fdn"},
 		{"", "LaserJet M426fdn", "LaserJet M426fdn"},
 		{"Canon", "", "Canon"},
+		{"", "", ""},
+		{"Epson", "Epson ET-2750", "Epson ET-2750"},
 		{"HP", "Color HP LaserJet", "HP Color HP LaserJet"},
 	}
 

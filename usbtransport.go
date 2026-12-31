@@ -736,6 +736,7 @@ func (transport *UsbTransport) RoundTripWithSession(session int,
 	err = outreq.Write(conn)
 	if err != nil {
 		transport.log.HTTPError('!', session, "%s", err)
+		conn.dirty = true
 		conn.put()
 		cleanupCtx()
 		return nil, err
@@ -756,6 +757,7 @@ func (transport *UsbTransport) RoundTripWithSession(session int,
 		}
 
 		transport.log.HTTPError('!', session, "%s", err)
+		conn.dirty = true
 		conn.put()
 		cleanupCtx()
 		return nil, err
@@ -884,6 +886,7 @@ type usbResponseBodyWrapper struct {
 	conn       *usbConn           // Underlying USB connection
 	count      int                // Total count of received bytes
 	drained    bool               // EOF or error has been seen
+	sawErr     bool               // Non-EOF read error occurred
 	cleanupCtx context.CancelFunc // Cancel function for I/O Context
 }
 
@@ -900,6 +903,9 @@ func (wrap *usbResponseBodyWrapper) Read(buf []byte) (int, error) {
 		wrap.log.HTTPDebug('<', wrap.session,
 			"response body: got %d bytes; %s", wrap.count, err)
 		wrap.drained = true
+		if err != io.EOF {
+			wrap.sawErr = true
+		}
 	}
 	return n, err
 }
@@ -908,6 +914,9 @@ func (wrap *usbResponseBodyWrapper) Read(buf []byte) (int, error) {
 func (wrap *usbResponseBodyWrapper) Close() error {
 	// If EOF or error seen, we can close synchronously
 	if wrap.drained {
+		if wrap.sawErr {
+			wrap.conn.dirty = true
+		}
 		wrap.cleanup()
 		return nil
 	}
@@ -922,7 +931,9 @@ func (wrap *usbResponseBodyWrapper) Close() error {
 			}
 		}()
 
-		io.Copy(ioutil.Discard, wrap.body)
+		if _, err := io.Copy(ioutil.Discard, wrap.body); err != nil {
+			wrap.conn.dirty = true
+		}
 		wrap.cleanup()
 	}()
 
@@ -958,6 +969,7 @@ type usbConn struct {
 	cntRecv       int             // Total bytes received
 	cntSent       int             // Total bytes sent
 	eofSeen       bool            // Last usbConn.Read has returned io.EOF
+	dirty         bool            // Connection hit an error and needs reset
 }
 
 // Open usbConn
@@ -1155,6 +1167,26 @@ func (transport *UsbTransport) usbConnGet(ctx context.Context) (*usbConn, error)
 // so it must not receive bytes that the device has sent for this one.
 func (conn *usbConn) put() {
 	transport := conn.transport
+
+	if conn.dirty {
+		conn.dirty = false
+		if conn.iface != nil {
+			transport.log.Debug(' ', "USB[%d]: resetting dirty connection",
+				conn.index)
+			if err := conn.iface.ClearHalt(true); err != nil {
+				transport.log.Debug(' ', "USB[%d]: ClearHalt(in): %s",
+					conn.index, err)
+			}
+			if err := conn.iface.ClearHalt(false); err != nil {
+				transport.log.Debug(' ', "USB[%d]: ClearHalt(out): %s",
+					conn.index, err)
+			}
+			if err := conn.iface.SoftReset(); err != nil {
+				transport.log.Debug(' ', "USB[%d]: SoftReset: %s",
+					conn.index, err)
+			}
+		}
+	}
 
 	conn.reader.Reset(conn)
 	conn.rdnext = 0

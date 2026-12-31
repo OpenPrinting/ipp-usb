@@ -293,3 +293,30 @@ func TestEsclServiceValidationAndUUIDFallback(t *testing.T) {
 		})
 	}
 }
+
+// TestEsclServiceHTTPError verifies that EsclService returns the HTTP status
+// code and an error when the scanner responds with a non-2xx status.
+func TestEsclServiceHTTPError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatalf("url.Parse: %v", err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatalf("strconv.Atoi: %v", err)
+	}
+
+	var services DNSSdServices
+	status, err := EsclService(NewLogger().ToNowhere().Begin(), &services, port, UsbDeviceInfo{}, nil, srv.Client())
+	if err == nil {
+		t.Fatal("expected error for 503 response, got nil")
+	}
+	if status != http.StatusServiceUnavailable {
+		t.Errorf("httpstatus = %d, want %d", status, http.StatusServiceUnavailable)
+	}
+}

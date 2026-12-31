@@ -576,6 +576,9 @@ func (transport *UsbTransport) Close(reset bool) {
 	transport.log.Info('-', "%s: closed %s",
 		transport.addr, transport.info.ProductName)
 	transport.log.Close()
+
+	// Release the reference, taken by NewUsbTransport
+	transport.state.Unref()
 }
 
 // Log returns device's own logger

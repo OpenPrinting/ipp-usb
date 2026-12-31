@@ -648,7 +648,10 @@ func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 
 				state.Unlock()
 			}
-			state.Unref()
+
+			for _, state := range states {
+				state.Unref()
+			}
 		}
 	}
 

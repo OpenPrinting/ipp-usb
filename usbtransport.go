@@ -575,6 +575,7 @@ func (transport *UsbTransport) Close(reset bool) {
 	transport.dev.Close()
 	transport.log.Info('-', "%s: closed %s",
 		transport.addr, transport.info.ProductName)
+	transport.log.Close()
 }
 
 // Log returns device's own logger

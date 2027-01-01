@@ -598,6 +598,8 @@ func ctrlsockPOSTGetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 
 			items = append(items, item)
 		}
+
+		state.Unref()
 	}
 
 	response := ctrlsockJSONResponse{Data: items}
@@ -609,7 +611,7 @@ func ctrlsockPOSTGetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 	return ctrlSockMIMEJSON, buf.Bytes(), http.StatusOK, nil
 }
 
-// ctrlsockPOSTSetConf handles the POST /get/conf request
+// ctrlsockPOSTSetConf handles the POST /set/conf request
 func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 	var err error
 
@@ -646,6 +648,7 @@ func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 
 				state.Unlock()
 			}
+			state.Unref()
 		}
 	}
 

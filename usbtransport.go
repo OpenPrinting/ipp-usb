@@ -933,14 +933,13 @@ func (wrap *usbResponseBodyWrapper) Close() error {
 // after use.
 func (wrap *usbResponseBodyWrapper) cleanup() {
 	wrap.body.Close()
+	wrap.log.HTTPDebug('<', wrap.session, "done with response body")
 	wrap.conn.put()
 
 	// Cleanup I/O context.Context, if any
 	if wrap.cleanupCtx != nil {
 		wrap.cleanupCtx()
 	}
-
-	wrap.log.HTTPDebug('<', wrap.session, "done with response body")
 }
 
 // usbConn implements an USB connection

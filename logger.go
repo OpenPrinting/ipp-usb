@@ -202,11 +202,16 @@ func (l *Logger) Cc(to *Logger) *Logger {
 
 // Close the logger
 func (l *Logger) Close() {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+
 	if l.mode == loggerFile && l.out != nil {
 		if file, ok := l.out.(*os.File); ok {
 			file.Close()
 		}
+		l.out = nil
 	}
+	l.mode = loggerDiscard
 }
 
 // SetLevels set logger's log levels

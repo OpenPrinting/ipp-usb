@@ -26,6 +26,10 @@ func CUPSManufacturer(mfg string) string {
 // MakeAndModel combines device manufacturer name and
 // model into the single string.
 func MakeAndModel(mfg, mdl string) string {
+	if mdl == "" {
+		return mfg
+	}
+
 	makeModel := mdl
 	if mfg != "" && !strings.HasPrefix(mdl, mfg) {
 		makeModel = mfg + " " + mdl

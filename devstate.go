@@ -18,12 +18,29 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
-// DevState manages a per-device persistent state (such as HTTP
-// port allocation etc)
+// DevState manages per-device persistent state (such as HTTP
+// port allocation, etc.).
+//
+// Active (in-use) copies of DevState are cached, and all users of
+// the same DevState share a pointer to the same copy. Thus, if
+// DevState is modified — say, by the control socket — UsbTransport
+// will see the change, and vice versa.
+//
+// Every function that returns a DevState (i.e., DevStateLoad,
+// DevStateLoadAll, DevStateSearch, ...) returns a strong reference
+// to it. This means that the DevState reference count is incremented
+// and the DevState is added to the cache (unless it is already there).
+//
+// When DevState is no longer in use, the strong reference must be
+// released by calling DevState.Unref.
+//
+// Access to DevState fields must be protected by
+// DevState.Lock/DevState.Unlock calls.
 type DevState struct {
-	Ident         string // Device identification
 	HTTPPort      int    // Allocated HTTP port
 	DNSSdName     string // DNS-SD name, as reported by device
 	DNSSdOverride string // DNS-SD name after collision resolution
@@ -33,8 +50,66 @@ type DevState struct {
 	HWID          string // Hardware ID ("vendor&product", in hex)
 	Disabled      bool   // Device is disabled
 
-	comment string // Comment in the state file
-	path    string // Path to the disk file
+	lock   sync.Mutex // Access lock
+	refcnt int32      // Reference count
+	path   string     // Path to the disk file
+}
+
+var (
+	devStateCache = make(map[string]*DevState)
+	devStateLock  sync.Mutex
+)
+
+// devStateCacheAdd adds a DevState to the devStateCache.
+//
+// If an corresponding state is already present in the cache, it is
+// returned instead of the supplied one.
+//
+// The reference count of the returned state is incremented.
+func devStateCacheAdd(state *DevState) *DevState {
+	devStateLock.Lock()
+	defer devStateLock.Unlock()
+
+	if state2 := devStateCache[state.path]; state2 != nil {
+		state = state2
+	} else {
+		devStateCache[state.path] = state
+	}
+
+	atomic.AddInt32(&state.refcnt, 1)
+	return state
+}
+
+// devStateCacheDel decrements the DevState reference count and
+// removes it from the devStateCache, if it is not longer in use.
+func devStateCacheDel(state *DevState) {
+	if atomic.AddInt32(&state.refcnt, -1) == 0 {
+		devStateLock.Lock()
+
+		// The state may have been referenced again by
+		// devStateCacheAdd before we acquired the lock.
+		if atomic.LoadInt32(&state.refcnt) == 0 {
+			delete(devStateCache, state.path)
+		}
+
+		devStateLock.Unlock()
+	}
+}
+
+// devStateCacheGet looks up a DevState in the devStateCache.
+//
+// If a state is found, it is returned with its reference count
+// incremented. Otherwise, nil is returned.
+func devStateCacheGet(path string) *DevState {
+	devStateLock.Lock()
+	defer devStateLock.Unlock()
+
+	state := devStateCache[path]
+	if state != nil {
+		atomic.AddInt32(&state.refcnt, 1)
+	}
+
+	return state
 }
 
 // DevStateLoad loads DevState from a disk file
@@ -42,17 +117,31 @@ type DevState struct {
 // This function always succeeds, even in a case of file i/o errors.
 // In a worst case we loose state persistence, not other functionality.
 func DevStateLoad(info UsbDeviceInfo) *DevState {
-	ident := info.Ident()
-	comment := info.Comment()
-
-	state := &DevState{
-		Ident:   ident,
-		comment: comment,
+	path := filepath.Join(PathDevStateDir, info.Ident()+".state")
+	state, err := DevStateLoadFrom(path)
+	if err == nil {
+		return state
 	}
-	state.path = state.devStatePath()
+
+	// Initialize enough of DevState, so state.devStatePath() is
+	// available.
+	state = &DevState{path: path}
+
+	// Add to the cache. Note that another goroutine may have already
+	// inserted the corresponding entry. devStateCacheAdd handles this.
+	return devStateCacheAdd(state)
+}
+
+// DevStateLoadFrom loads DevState from a disk file.
+func DevStateLoadFrom(path string) (*DevState, error) {
+	// Lookup devStateCache
+	if state := devStateCacheGet(path); state != nil {
+		return state, nil
+	}
 
 	// Read state file
-	ini, err := OpenIniFile(state.path)
+	state := &DevState{path: path}
+	ini, err := OpenIniFile(path)
 	if err == nil {
 		err = state.load(ini)
 		ini.Close()
@@ -62,9 +151,12 @@ func DevStateLoad(info UsbDeviceInfo) *DevState {
 		if !os.IsNotExist(err) {
 			Log.Error('!', "STATE LOAD: %s", state.error("%s", err))
 		}
+		return nil, err
 	}
 
-	return state
+	// Add to the cache. Note that another goroutine may have already
+	// inserted the corresponding entry. devStateCacheAdd handles this.
+	return devStateCacheAdd(state), nil
 }
 
 // DevStateLoadAll loads all DevState files
@@ -102,21 +194,19 @@ func DevStateSearch(mfg, mdl, sn, hwid, uri string) []*DevState {
 		}
 
 		path := filepath.Join(PathDevStateDir, file.Name())
-		ini, err := OpenIniFile(path)
-		if err != nil {
-			Log.Error('!', "%s", err)
-			continue
-		}
-
-		state := &DevState{path: path}
-		err = state.load(ini)
-		ini.Close()
+		state, err := DevStateLoadFrom(path)
 
 		if err != nil {
 			Log.Error('!', "%s", err)
 			continue
 		}
 
+		if state.IsLegacy() {
+			state.Unref()
+			continue
+		}
+
+		state.Lock()
 		skip := false
 		switch {
 		case mfg != "" && mfg != state.MFG:
@@ -127,11 +217,14 @@ func DevStateSearch(mfg, mdl, sn, hwid, uri string) []*DevState {
 			skip = true
 		case hwid != "" && !strings.EqualFold(hwid, state.HWID):
 			skip = true
-		case uri != "" && uri != state.URIString():
+		case uri != "" && uri != state.URIStringLocked():
 			skip = true
 		}
+		state.Unlock()
 
-		if !skip {
+		if skip {
+			state.Unref()
+		} else {
 			states = append(states, state)
 		}
 	}
@@ -152,12 +245,36 @@ func LoadUsedPorts() (ports map[int]string) {
 	// Scan loaded files
 	ports = make(map[int]string, len(states))
 	for _, state := range states {
+		state.Lock()
 		if state.HTTPPort != 0 {
 			ports[state.HTTPPort] = state.path
 		}
+		state.Unlock()
+		state.Unref()
 	}
 
 	return ports
+}
+
+// Lock acquires the DevState's lock.
+func (state *DevState) Lock() {
+	state.lock.Lock()
+}
+
+// Unlock releases the DevState's lock.
+func (state *DevState) Unlock() {
+	state.lock.Unlock()
+}
+
+// Ref decrements the DevState's reference count.
+func (state *DevState) Ref() {
+	atomic.AddInt32(&state.refcnt, 1)
+}
+
+// Unref decrements the DevState's reference count and removes
+// the DevState from the cache, if it is not longer in use.
+func (state *DevState) Unref() {
+	devStateCacheDel(state)
 }
 
 // load performs an actual work of loading the DevState file
@@ -225,14 +342,13 @@ func (state *DevState) loadTCPPort(out *int, rec *IniRecord) error {
 }
 
 // Save updates DevState on disk
-func (state *DevState) Save() {
+func (state *DevState) Save() error {
 	MakeDirectory(PathDevStateDir)
 
 	var buf bytes.Buffer
 
-	if state.comment != "" {
-		fmt.Fprintf(&buf, "; %s\n", state.comment)
-	}
+	fmt.Fprintf(&buf, "; %s serial=%s\n",
+		MakeAndModel(state.MFG, state.MDL), state.SN)
 
 	fmt.Fprintf(&buf, "[device]\n")
 	fmt.Fprintf(&buf, "http-port       = %d\n", state.HTTPPort)
@@ -261,6 +377,8 @@ func (state *DevState) Save() {
 	} else {
 		Log.Debug(' ', "Save %s: OK", filepath.Base(state.path))
 	}
+
+	return err
 }
 
 // save performs an actual work of saving state file
@@ -355,26 +473,78 @@ func (state *DevState) HTTPListen() (net.Listener, error) {
 	return nil, err
 }
 
-// SetUSBID sets USB identification information of the
-// devcie and updates state on disk.
-func (state *DevState) SetUSBID(mfg, mdl, sn, hwid string) {
-	save := state.MFG != mfg ||
-		state.MDL != mdl ||
-		state.SN != sn ||
-		state.HWID != hwid
+// SetDNSSdName changes state.DNSSdName.
+func (state *DevState) SetDNSSdName(name string) {
+	state.Lock()
+	defer state.Unlock()
 
+	if state.DNSSdName != name {
+		state.DNSSdName = name
+		state.DNSSdOverride = name
+		state.Save()
+	}
+}
+
+// IsLegacy reports whether DevState uses the legacy (pre-0.9.35)
+// format.
+//
+// The legacy format lacks some device identification information
+// and therefore does not support searching.
+func (state *DevState) IsLegacy() bool {
+	state.Lock()
+	defer state.Unlock()
+	return state.isLegacyLocked()
+}
+
+// isLegacyLocked is the internal version of the DevState.IsLegacy.
+// It assumes that DevState lock is acquired by the caller.
+func (state *DevState) isLegacyLocked() bool {
+	return state.MFG == "" ||
+		state.MDL == "" ||
+		state.SN == "" ||
+		state.HWID == ""
+}
+
+// Upgrade converts DevState from the legacy (pre-0.9.35)
+// format to the current format and updates its disk file.
+func (state *DevState) Upgrade(mfg, mdl, sn, hwid string) {
+	state.Lock()
+	state.UpgradeLocked(mfg, mdl, sn, hwid)
+	state.Unlock()
+}
+
+// UpgradeLocked is like DevState.Upgrade, but assumes
+// DevState is acquired by the caller.
+func (state *DevState) UpgradeLocked(mfg, mdl, sn, hwid string) {
+	// If state is not legacy, nothing to do
+	if !state.isLegacyLocked() {
+		return
+	}
+
+	// Upgrade and save the state
 	state.MFG = mfg
 	state.MDL = mdl
 	state.SN = sn
 	state.HWID = hwid
 
-	if save {
-		state.Save()
-	}
+	state.Save()
 }
 
 // URI returns the parsed CUPS-compatible device URI
 func (state *DevState) URI() *URI {
+	state.Lock()
+	defer state.Unlock()
+	return state.URILocked()
+}
+
+// URILocked is like DevState.URI, but assumes
+// DevState is acquired by the caller.
+func (state *DevState) URILocked() *URI {
+	// For legacy state URI not available
+	if state.isLegacyLocked() {
+		return nil
+	}
+
 	return &URI{
 		MFG: state.MFG,
 		MDL: state.MDL,
@@ -384,12 +554,19 @@ func (state *DevState) URI() *URI {
 
 // URIString returns the device URI string
 func (state *DevState) URIString() string {
-	return state.URI().String()
+	state.Lock()
+	defer state.Unlock()
+	return state.URIStringLocked()
 }
 
-// devStatePath returns a path to the DevState file
-func (state *DevState) devStatePath() string {
-	return filepath.Join(PathDevStateDir, state.Ident+".state")
+// URIStringLocked is like DevState.URIString, but assumes
+// DevState is acquired by the caller.
+func (state *DevState) URIStringLocked() string {
+	uri := state.URILocked()
+	if uri != nil {
+		return uri.String()
+	}
+	return ""
 }
 
 // error creates a state-related error

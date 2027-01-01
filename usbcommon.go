@@ -255,11 +255,11 @@ func (caps UsbIppBasicCaps) String() string {
 func (info UsbDeviceInfo) CheckMissed() error {
 	switch {
 	case info.Manufacturer == "":
-		return errors.New("missed Manufacturer string")
+		return errors.New("missing Manufacturer string")
 	case info.ProductName == "":
-		return errors.New("missed ProductName string")
+		return errors.New("missing ProductName string")
 	case info.SerialNumber == "":
-		return errors.New("missed SerialNumber string")
+		return errors.New("missing SerialNumber string")
 	}
 
 	return nil
@@ -343,9 +343,4 @@ func (info UsbDeviceInfo) UUID() string {
 		uuid[4], uuid[5], uuid[6], uuid[7],
 		uuid[8], uuid[9], uuid[10], uuid[11],
 		uuid[12], uuid[13], uuid[14], uuid[15])
-}
-
-// Comment returns a short comment, describing a device
-func (info UsbDeviceInfo) Comment() string {
-	return info.LegacyMakeAndModel() + " serial=" + info.SerialNumber
 }

@@ -64,16 +64,11 @@ func NewTestingUsbTransport() *UsbTransport {
 
 // NewUsbTransport creates new http.RoundTripper backed by IPP-over-USB.
 //
-// The optional state parameter, if not nil, allows to override device
-// state loading from disk.
-//
 // This function may return an error and the nil UsbTransport but
 // non-nil URI. In particular, it can happen if device is disabled
 // by configuration. At this case, the returned URI provides enough
 // information to re-enable the device dynamically.
-func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
-	*UsbTransport, *URI, error) {
-
+func NewUsbTransport(desc UsbDeviceDesc) (*UsbTransport, *URI, error) {
 	// Open the device
 	dev, err := UsbOpenDevice(desc)
 	if err != nil {
@@ -83,7 +78,6 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 	// Create UsbTransport
 	transport := &UsbTransport{
 		addr:         desc.UsbAddr,
-		state:        state,
 		log:          NewLogger(),
 		dev:          dev,
 		connPoolWake: make(chan struct{}),
@@ -167,20 +161,27 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 		transport.info.ProductName = model
 	}
 
-	// Load device state
-	if transport.state == nil {
-		transport.state = DevStateLoad(transport.info)
-	}
+	// Load device state.
+	//
+	// On success, transport.state.Ref will be called before new transport
+	// returned. So defer transport.state.Unref() to cover all error paths.
+	transport.state = DevStateLoad(transport.info)
+	defer transport.state.Unref()
 
+	// Acquire transport.state during initialization time.
+	transport.state.Lock()
+	defer transport.state.Unlock()
+
+	// Check for disabled state
 	if transport.state.Disabled {
 		dev.Close()
 
 		// transport.state.URI() is reliable here, because device can
 		// only be disabled (via the control socket API) when he
 		// first-time initialization has got far enough to be able to
-		// save device identifitacation information into the state
+		// save device identification information into the state
 		// file.
-		return nil, transport.state.URI(), ErrDisabled
+		return nil, transport.state.URILocked(), ErrDisabled
 	}
 
 	// Load match-by-model quirks
@@ -269,8 +270,8 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 	transport.log.Debug(' ', "URI:                 %q", transport.URI())
 	transport.log.Nl(LogDebug)
 
-	// Update device state
-	transport.state.SetUSBID(
+	// Upgrade device state from the legacy format, if needed
+	transport.state.UpgradeLocked(
 		transport.Manufacturer(),
 		transport.Model(),
 		transport.SerialNumber(),
@@ -305,6 +306,7 @@ func NewUsbTransport(desc UsbDeviceDesc, state *DevState) (
 		transport.connPool <- conn
 	}
 
+	transport.state.Ref()
 	return transport, transport.URI(), nil
 
 	// Error: cleanup and exit
@@ -326,6 +328,8 @@ func (transport *UsbTransport) GetState() *DevState {
 // (based on the persistent device state)
 func (transport *UsbTransport) HTTPPort() int {
 	if state := transport.GetState(); state != nil {
+		state.Lock()
+		defer state.Unlock()
 		return state.HTTPPort
 	}
 	return 0
@@ -571,6 +575,7 @@ func (transport *UsbTransport) Close(reset bool) {
 	transport.dev.Close()
 	transport.log.Info('-', "%s: closed %s",
 		transport.addr, transport.info.ProductName)
+	transport.log.Close()
 }
 
 // Log returns device's own logger

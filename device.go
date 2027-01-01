@@ -33,14 +33,11 @@ type Device struct {
 
 // NewDevice creates new Device object.
 //
-// The optional state parameter, if not nil, allows to override device
-// state loading from disk.
-//
 // This function may return an error and the nil Device, but
 // non-nil URI. In particular, it can happen if device is disabled
 // by configuration. At this case, the returned URI provides enough
 // information to re-enable the device dynamically.
-func NewDevice(desc UsbDeviceDesc, state *DevState) (*Device, *URI, error) {
+func NewDevice(desc UsbDeviceDesc) (*Device, *URI, error) {
 	dev := &Device{
 		UsbAddr: desc.UsbAddr,
 	}
@@ -60,7 +57,7 @@ func NewDevice(desc UsbDeviceDesc, state *DevState) (*Device, *URI, error) {
 
 	// Create USB transport
 	var uri *URI
-	dev.UsbTransport, uri, err = NewUsbTransport(desc, state)
+	dev.UsbTransport, uri, err = NewUsbTransport(desc)
 	if err != nil {
 		goto ERROR
 	}
@@ -142,11 +139,7 @@ func NewDevice(desc UsbDeviceDesc, state *DevState) (*Device, *URI, error) {
 	}
 
 	// Update device state, if name changed
-	if state := dev.UsbTransport.GetState(); dnssdName != state.DNSSdName {
-		state.DNSSdName = dnssdName
-		state.DNSSdOverride = dnssdName
-		state.Save()
-	}
+	dev.UsbTransport.GetState().SetDNSSdName(dnssdName)
 
 	// Obtain DNS-SD info for eSCL
 	httpstatus, err = EsclService(log, &dnssdServices,

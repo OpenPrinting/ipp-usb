@@ -660,7 +660,7 @@ func (qdb *QuirksDb) readFile(file string) error {
 		}
 
 		// Check for duplicates.
-		if found := quirks.byName[rec.Key]; found != nil {
+		if found := quirks.byName[q.Name]; found != nil {
 			err = fmt.Errorf("%s: %q already defined at %s",
 				origin, rec.Key, found.Origin)
 			return err

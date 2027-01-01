@@ -27,8 +27,15 @@ const (
 	PnPError                      // Fatal error occurred
 )
 
-// pnpUpdateStateRequestChan used to send requests to the PnP manager.
-var pnpUpdateStateRequestChan = make(chan interface{})
+// PnP manager request channel.
+var (
+	// pnpCommmandChan used to send requests to the PnP manager.
+	// It is nil, when PnP manager doesn't accept commands.
+	pnpCommmandChan chan interface{}
+
+	// pnpCommandLock protects operations with pnpCommmandChan
+	pnpCommandLock sync.Mutex
+)
 
 // pnpDisableDeviceRequest sent to the PnP manager goroutine to
 // disable the device.
@@ -42,14 +49,46 @@ type pnpEnableDeviceRequest struct {
 	uri *URI
 }
 
+// pnpCommmandChanOpen opens the pnpCommmandChan for requests.
+func pnpCommmandChanOpen() {
+	pnpCommandLock.Lock()
+	pnpCommmandChan = make(chan interface{})
+	pnpCommandLock.Unlock()
+}
+
+// pnpCommmandChanOpen closes the pnpCommmandChan.
+func pnpCommmandChanClose() {
+	pnpCommandLock.Lock()
+
+	// Drain the channel
+	for len(pnpCommmandChan) > 0 {
+		<-pnpCommmandChan
+	}
+
+	// Close the channel
+	close(pnpCommmandChan)
+	pnpCommmandChan = nil
+
+	pnpCommandLock.Unlock()
+}
+
+// pnpCommmandChanSend sends request to pnpCommmandChan.
+func pnpCommmandChanSend(rq interface{}) {
+	pnpCommandLock.Lock()
+	if pnpCommmandChan != nil {
+		pnpCommmandChan <- rq
+	}
+	pnpCommandLock.Unlock()
+}
+
 // PnPDisableDevice disables the device.
 func PnPDisableDevice(uri *URI) {
-	pnpUpdateStateRequestChan <- pnpDisableDeviceRequest{uri}
+	pnpCommmandChanSend(pnpDisableDeviceRequest{uri})
 }
 
 // PnPEnableDevice enables the device.
 func PnPEnableDevice(uri *URI) {
-	pnpUpdateStateRequestChan <- pnpEnableDeviceRequest{uri}
+	pnpCommmandChanSend(pnpEnableDeviceRequest{uri})
 }
 
 // PnPStart start PnP manager
@@ -74,6 +113,10 @@ func PnPStart(exitWhenIdle bool) PnPExitReason {
 		os.Signal(syscall.SIGINT),
 		os.Signal(syscall.SIGTERM),
 		os.Signal(syscall.SIGHUP))
+
+	// Enable command channel
+	pnpCommmandChanOpen()
+	defer pnpCommmandChanClose()
 
 	// Start control socket server
 	err := CtrlsockStart()
@@ -251,7 +294,7 @@ loop:
 		case <-ticker.C:
 		case <-idleTimer.C:
 
-		case rq := <-pnpUpdateStateRequestChan:
+		case rq := <-pnpCommmandChan:
 			switch rq := rq.(type) {
 			case pnpEnableDeviceRequest:
 				enableDevice(rq.uri)

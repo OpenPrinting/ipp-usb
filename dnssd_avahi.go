@@ -246,7 +246,10 @@ ERROR:
 // but sysdep.Chan() remains valid, though no notifications
 // will be pushed there anymore
 func (sysdep *dnssdSysdep) Halt() {
+	// Unblock notify() before acquiring the Avahi thread lock,
+	// as an Avahi callback may be blocked while holding it.
 	sysdep.haltOnce.Do(func() { close(sysdep.halted) })
+
 	avahiThreadLock()
 	sysdep.haltLocked()
 	avahiThreadUnlock()

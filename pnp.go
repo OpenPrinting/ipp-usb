@@ -27,28 +27,68 @@ const (
 	PnPError                      // Fatal error occurred
 )
 
-// pnpUpdateStateRequestChan used to send pnpUpdateStateRequest
-// messages to the PnP manager.
-var pnpUpdateStateRequestChan = make(chan pnpUpdateStateRequest)
+// PnP manager request channel.
+var (
+	// pnpCommmandChan used to send requests to the PnP manager.
+	// It is nil, when PnP manager doesn't accept commands.
+	pnpCommmandChan chan interface{}
 
-// pnpUpdateStateRequest is the synchronous request to update
-// state of running device.
-type pnpUpdateStateRequest struct {
-	state    *DevState
-	response chan error
+	// pnpCommandLock protects operations with pnpCommmandChan
+	pnpCommandLock sync.Mutex
+)
+
+// pnpDisableDeviceRequest sent to the PnP manager goroutine to
+// disable the device.
+type pnpDisableDeviceRequest struct {
+	uri *URI
 }
 
-// PnPUpdateState updates state of running device, such as
-func PnPUpdateState(state *DevState) error {
-	rq := pnpUpdateStateRequest{
-		state:    state,
-		response: make(chan error),
+// pnpEnableDeviceRequest sent to the PnP manager goroutine to
+// enable the device.
+type pnpEnableDeviceRequest struct {
+	uri *URI
+}
+
+// pnpCommmandChanOpen opens the pnpCommmandChan for requests.
+func pnpCommmandChanOpen() {
+	pnpCommandLock.Lock()
+	pnpCommmandChan = make(chan interface{})
+	pnpCommandLock.Unlock()
+}
+
+// pnpCommmandChanOpen closes the pnpCommmandChan.
+func pnpCommmandChanClose() {
+	pnpCommandLock.Lock()
+
+	// Drain the channel
+	for len(pnpCommmandChan) > 0 {
+		<-pnpCommmandChan
 	}
 
-	pnpUpdateStateRequestChan <- rq
-	err := <-rq.response
+	// Close the channel
+	close(pnpCommmandChan)
+	pnpCommmandChan = nil
 
-	return err
+	pnpCommandLock.Unlock()
+}
+
+// pnpCommmandChanSend sends request to pnpCommmandChan.
+func pnpCommmandChanSend(rq interface{}) {
+	pnpCommandLock.Lock()
+	if pnpCommmandChan != nil {
+		pnpCommmandChan <- rq
+	}
+	pnpCommandLock.Unlock()
+}
+
+// PnPDisableDevice disables the device.
+func PnPDisableDevice(uri *URI) {
+	pnpCommmandChanSend(pnpDisableDeviceRequest{uri})
+}
+
+// PnPEnableDevice enables the device.
+func PnPEnableDevice(uri *URI) {
+	pnpCommmandChanSend(pnpEnableDeviceRequest{uri})
 }
 
 // PnPStart start PnP manager
@@ -74,6 +114,10 @@ func PnPStart(exitWhenIdle bool) PnPExitReason {
 		os.Signal(syscall.SIGTERM),
 		os.Signal(syscall.SIGHUP))
 
+	// Enable command channel
+	pnpCommmandChanOpen()
+	defer pnpCommmandChanClose()
+
 	// Start control socket server
 	err := CtrlsockStart()
 	if err != nil {
@@ -83,9 +127,9 @@ func PnPStart(exitWhenIdle bool) PnPExitReason {
 	defer CtrlsockStop()
 
 	// addDevice handles adding a device
-	addDevice := func(addr UsbAddr, state *DevState) error {
+	addDevice := func(addr UsbAddr) error {
 		desc := descByAddr[addr]
-		dev, uri, err := NewDevice(desc, state)
+		dev, uri, err := NewDevice(desc)
 
 		if uri != nil {
 			addrByURI[*uri] = addr
@@ -135,27 +179,41 @@ func PnPStart(exitWhenIdle bool) PnPExitReason {
 		}
 	}
 
-	// updateDeviceState handles DevState update request on
-	// a context of the PnP manager
-	updateDeviceState := func(state *DevState) error {
-		addr, found := addrByURI[*state.URI()]
+	// enableDevice enables device, identified by its URI
+	enableDevice := func(uri *URI) {
+		Log.Debug('+', "PNP %s: enaable requested", uri)
+		addr, found := addrByURI[*uri]
 		if !found {
-			return nil
+			Log.Debug(' ', "PNP %s: device not connected", uri)
+			return
 		}
 
 		dev := devByAddr[addr]
-		switch {
-		case dev != nil && state.Disabled:
-			Log.Debug('-', "PNP %s: disabled", addr)
-			delDevice(addr, false)
-			return nil
-		case dev == nil && !state.Disabled:
-			Log.Debug('+', "PNP %s: enabled", addr)
-			err = addDevice(addr, state)
-			return err
+		if dev != nil {
+			Log.Debug(' ', "PNP %s: already enabled", uri)
+			return
 		}
 
-		return nil
+		addDevice(addr)
+	}
+
+	// disableDevice disables device, identified by its URI
+	disableDevice := func(uri *URI) {
+		Log.Debug('-', "PNP %s: disable requested", uri)
+
+		addr, found := addrByURI[*uri]
+		if !found {
+			Log.Debug(' ', "PNP %s: device not connected", uri)
+			return
+		}
+
+		dev := devByAddr[addr]
+		if dev == nil {
+			Log.Debug(' ', "PNP %s: already disabled", uri)
+			return
+		}
+
+		delDevice(addr, false)
 	}
 
 	// Serve PnP events until terminated
@@ -175,7 +233,7 @@ loop:
 			// Handle added devices
 			for _, addr := range added {
 				Log.Debug('+', "PNP %s: added", addr)
-				addDevice(addr, nil)
+				addDevice(addr)
 			}
 
 			// Handle removed devices
@@ -191,7 +249,7 @@ loop:
 				}
 
 				Log.Debug('+', "PNP %s: retry", addr)
-				addDevice(addr, nil)
+				addDevice(addr)
 			}
 		}
 
@@ -235,19 +293,15 @@ loop:
 		case <-UsbHotPlugChan:
 		case <-ticker.C:
 		case <-idleTimer.C:
-		case rq := <-pnpUpdateStateRequestChan:
-			Log.Debug('+', "PNP %s: state update: requested",
-				rq.state.URIString())
-			err := updateDeviceState(rq.state)
-			if err != nil {
-				Log.Debug('+', "PNP %s: state update: %s",
-					rq.state.URIString(), err)
-				rq.response <- err
-			} else {
-				Log.Debug('+', "PNP %s: state update: OK",
-					rq.state.URIString())
+
+		case rq := <-pnpCommmandChan:
+			switch rq := rq.(type) {
+			case pnpEnableDeviceRequest:
+				enableDevice(rq.uri)
+			case pnpDisableDeviceRequest:
+				disableDevice(rq.uri)
 			}
-			close(rq.response)
+
 		case sig := <-sigChan:
 			Log.Info(' ', "%s signal received, exiting", sig)
 			break loop

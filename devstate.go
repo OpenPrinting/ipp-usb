@@ -341,7 +341,9 @@ func (state *DevState) loadTCPPort(out *int, rec *IniRecord) error {
 	return nil
 }
 
-// Save updates DevState on disk
+// Save updates DevState on disk.
+//
+// It assumes that the DevState lock is acquired by the caller.
 func (state *DevState) Save() error {
 	MakeDirectory(PathDevStateDir)
 
@@ -413,8 +415,14 @@ func (state *DevState) save(data []byte) error {
 }
 
 // HTTPListen allocates HTTP port and updates persistent configuration
+//
+// The lock is only acquired around the DevState access, because
+// LoadUsedPorts, called below, locks every cached DevState, this
+// one included.
 func (state *DevState) HTTPListen() (net.Listener, error) {
+	state.Lock()
 	port := state.HTTPPort
+	state.Unlock()
 
 	// Check that preallocated port is within the configured range
 	if !(Conf.HTTPMinPort <= port && port <= Conf.HTTPMaxPort) {
@@ -443,8 +451,7 @@ func (state *DevState) HTTPListen() (net.Listener, error) {
 
 		listener, err := NewListener(port)
 		if err == nil {
-			state.HTTPPort = port
-			state.Save()
+			state.saveHTTPPort(port)
 			return listener, nil
 		}
 		lastErr = err
@@ -455,8 +462,7 @@ func (state *DevState) HTTPListen() (net.Listener, error) {
 	for port = Conf.HTTPMinPort; port <= Conf.HTTPMaxPort; port++ {
 		listener, err := NewListener(port)
 		if err == nil {
-			state.HTTPPort = port
-			state.Save()
+			state.saveHTTPPort(port)
 			return listener, nil
 		}
 		lastErr = err
@@ -471,6 +477,16 @@ func (state *DevState) HTTPListen() (net.Listener, error) {
 	Log.Error('!', "STATE PORT: %s", err)
 
 	return nil, err
+}
+
+// saveHTTPPort saves the allocated HTTP port into the DevState
+// and updates its disk file.
+func (state *DevState) saveHTTPPort(port int) {
+	state.Lock()
+	defer state.Unlock()
+
+	state.HTTPPort = port
+	state.Save()
 }
 
 // SetDNSSdName changes state.DNSSdName.

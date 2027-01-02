@@ -10,6 +10,7 @@ package main
 
 import (
 	"io"
+	"os"
 	"testing"
 )
 
@@ -62,5 +63,50 @@ func TestIniReader(t *testing.T) {
 
 	if err != io.EOF {
 		t.Fatalf("%s", err)
+	}
+}
+
+// TestLoadFileMode tests IniRecord.LoadFileMode
+func TestLoadFileMode(t *testing.T) {
+	testData := []struct {
+		value string      // Value, as written in the file
+		mode  os.FileMode // Expected mode, if no error
+		err   bool        // Error expected
+	}{
+		// The value is octal, with or without the leading zero
+		{value: "0644", mode: 0644},
+		{value: "644", mode: 0644},
+		{value: "0640", mode: 0640},
+		{value: "0600", mode: 0600},
+
+		// Owner read/write is implicitly added, execute
+		// permissions are implicitly dropped
+		{value: "0", mode: 0600},
+		{value: "0044", mode: 0644},
+		{value: "0711", mode: 0600},
+		{value: "0777", mode: 0666},
+
+		// Invalid values
+		{value: "", err: true},
+		{value: "0888", err: true},
+		{value: "1000", err: true},
+		{value: "rw-r--r--", err: true},
+	}
+
+	for _, data := range testData {
+		rec := &IniRecord{Key: "file-mode", Value: data.value}
+		mode := os.FileMode(0)
+		err := rec.LoadFileMode(&mode)
+
+		switch {
+		case err != nil && !data.err:
+			t.Errorf("LoadFileMode(%q): %s", data.value, err)
+		case err == nil && data.err:
+			t.Errorf("LoadFileMode(%q): expected an error, got %#o",
+				data.value, mode)
+		case err == nil && mode != data.mode:
+			t.Errorf("LoadFileMode(%q): expected %#o, got %#o",
+				data.value, data.mode, mode)
+		}
 	}
 }

@@ -37,15 +37,9 @@ var (
 	pnpCommandLock sync.Mutex
 )
 
-// pnpDisableDeviceRequest sent to the PnP manager goroutine to
-// disable the device.
-type pnpDisableDeviceRequest struct {
-	uri *URI
-}
-
-// pnpEnableDeviceRequest sent to the PnP manager goroutine to
-// enable the device.
-type pnpEnableDeviceRequest struct {
+// pnpUpdateDisabledStateRequest sent to the PnP manager goroutine to
+// bring the actual device state into compliance with DevState.Disabled.
+type pnpUpdateDisabledStateRequest struct {
 	uri *URI
 }
 
@@ -81,14 +75,13 @@ func pnpCommmandChanSend(rq interface{}) {
 	pnpCommandLock.Unlock()
 }
 
-// PnPDisableDevice disables the device.
-func PnPDisableDevice(uri *URI) {
-	pnpCommmandChanSend(pnpDisableDeviceRequest{uri})
-}
-
-// PnPEnableDevice enables the device.
-func PnPEnableDevice(uri *URI) {
-	pnpCommmandChanSend(pnpEnableDeviceRequest{uri})
+// PnPUpdateDisabledState requests the PnP manager to enable or disable
+// the device, according to its DevState.Disabled.
+//
+// It must be called after DevState.Disabled is updated and saved, and
+// without the DevState lock held, as the PnP manager may need this lock.
+func PnPUpdateDisabledState(uri *URI) {
+	pnpCommmandChanSend(pnpUpdateDisabledStateRequest{uri})
 }
 
 // PnPStart start PnP manager
@@ -179,41 +172,47 @@ func PnPStart(exitWhenIdle bool) PnPExitReason {
 		}
 	}
 
-	// enableDevice enables device, identified by its URI
-	enableDevice := func(uri *URI) {
-		Log.Debug('+', "PNP %s: enaable requested", uri)
+	// updateDisabledState brings the actual state of the device,
+	// identified by its URI, into compliance with DevState.Disabled
+	updateDisabledState := func(uri *URI) {
+		Log.Debug(' ', "PNP %s: disabled state update requested", uri)
+
 		addr, found := addrByURI[*uri]
 		if !found {
 			Log.Debug(' ', "PNP %s: device not connected", uri)
 			return
 		}
 
-		dev := devByAddr[addr]
-		if dev != nil {
+		// Obtain the configured state
+		states := DevStateSearch("", "", "", "", uri.String())
+		if len(states) == 0 {
+			Log.Debug(' ', "PNP %s: device state not found", uri)
+			return
+		}
+
+		states[0].Lock()
+		disabled := states[0].Disabled
+		states[0].Unlock()
+
+		for _, state := range states {
+			state.Unref()
+		}
+
+		// Update the actual state, if needed
+		switch {
+		case disabled:
+			// If device is not active, this cancels
+			// the pending initialization retry.
+			Log.Debug('-', "PNP %s: disabled", uri)
+			delDevice(addr, false)
+
+		case devByAddr[addr] == nil:
+			Log.Debug('+', "PNP %s: enabled", uri)
+			addDevice(addr)
+
+		default:
 			Log.Debug(' ', "PNP %s: already enabled", uri)
-			return
 		}
-
-		addDevice(addr)
-	}
-
-	// disableDevice disables device, identified by its URI
-	disableDevice := func(uri *URI) {
-		Log.Debug('-', "PNP %s: disable requested", uri)
-
-		addr, found := addrByURI[*uri]
-		if !found {
-			Log.Debug(' ', "PNP %s: device not connected", uri)
-			return
-		}
-
-		dev := devByAddr[addr]
-		if dev == nil {
-			Log.Debug(' ', "PNP %s: already disabled", uri)
-			return
-		}
-
-		delDevice(addr, false)
 	}
 
 	// Serve PnP events until terminated
@@ -296,10 +295,8 @@ loop:
 
 		case rq := <-pnpCommmandChan:
 			switch rq := rq.(type) {
-			case pnpEnableDeviceRequest:
-				enableDevice(rq.uri)
-			case pnpDisableDeviceRequest:
-				disableDevice(rq.uri)
+			case pnpUpdateDisabledStateRequest:
+				updateDisabledState(rq.uri)
 			}
 
 		case sig := <-sigChan:

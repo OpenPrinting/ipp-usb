@@ -637,16 +637,16 @@ func ctrlsockPOSTSetConf(rq ctrlsockCONFData) (string, []byte, int, error) {
 				err = state.Save()
 
 				if err == nil {
-					if *rq.Disabled {
-						PnPDisableDevice(uri)
-					} else {
-						PnPEnableDevice(uri)
-					}
-
 					response.Data = ctrlsockCONFDatafromDevState(state)
 				}
 
 				state.Unlock()
+
+				// Don't hold the lock while waiting for the PnP
+				// manager: it may need this lock to proceed.
+				if err == nil {
+					PnPUpdateDisabledState(uri)
+				}
 			}
 
 			for _, state := range states {

@@ -943,6 +943,10 @@ func (iface *UsbInterface) Send(ctx context.Context,
 		return 0, ctx.Err()
 	}
 
+	if len(data) == 0 {
+		return 0, nil
+	}
+
 	// Allocate a libusb_transfer.
 	xfer, doneChan, err := libusbTransferAlloc()
 	if err != nil {
@@ -1005,6 +1009,10 @@ func (iface *UsbInterface) Recv(ctx context.Context,
 	// Don't even bother to recv, if context already expired
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
+	}
+
+	if len(data) == 0 {
+		return 0, nil
 	}
 
 	// Allocate a libusb_transfer.

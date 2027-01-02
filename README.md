@@ -238,6 +238,58 @@ trigger" to find the already passed appearal event of a device which
 is already present. So the shell script is an auxiliary daemon to
 start ipp-usb when needed.
 
+## Cloud-Native OCI Container
+
+`ipp-usb` provides a standard, multi-architecture cloud-native OCI container image (`linux/amd64`, `linux/arm64`, `linux/arm/v7`, and `linux/riscv64`) built from the root [Containerfile](Containerfile). It is designed to work across classic Linux distributions as well as immutable desktops (such as Universal Blue / Bluefin / Bazzite and Fedora Silverblue).
+
+### Quick Start (Podman or Docker)
+
+`ipp-usb` needs access to USB devices (`/dev/bus/usb`), the host D-Bus system socket (`/run/dbus/system_bus_socket`) for Avahi DNS-SD advertisement, and host networking (`--network=host`) so discovered printers are reachable on `localhost` and the local network.
+
+If the host has the `ipp-usb` package installed (Fedora and Silverblue ship it), its `ipp-usb.service` claims the printer first. Mask it before starting the container:
+
+```sh
+sudo systemctl mask --now ipp-usb.service
+```
+
+Then start the container as root (`--device-cgroup-rule` is not available to rootless containers):
+
+```sh
+sudo podman run -d \
+  --name ipp-usb \
+  --restart unless-stopped \
+  --network host \
+  --security-opt label=disable \
+  --device-cgroup-rule='c 189:* rwm' \
+  -v /dev/bus/usb:/dev/bus/usb \
+  -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
+  -v /run/udev:/run/udev:ro \
+  -v ipp-usb-etc:/etc/ipp-usb \
+  -v ipp-usb-var:/var/ipp-usb \
+  -v ipp-usb-logs:/var/log/ipp-usb \
+  ghcr.io/openprinting/ipp-usb:0.9
+```
+
+(Replace `podman` with `docker` if using Docker.)
+
+### Systemd Integration with Podman Quadlet (Recommended for Immutable Distros)
+
+A ready-to-use Podman Quadlet unit is provided at [packaging/quadlet/ipp-usb.container](packaging/quadlet/ipp-usb.container):
+
+```sh
+sudo install -D -m 0644 packaging/quadlet/ipp-usb.container /etc/containers/systemd/ipp-usb.container
+sudo systemctl daemon-reload
+sudo systemctl start ipp-usb.service
+```
+
+Quadlet units cannot be enabled with `systemctl enable`; the unit's `[Install]` section already starts it at boot. The generated `ipp-usb.service` takes the place of the host package's service of the same name, so do not mask the host service here: a mask would hide the Quadlet unit too.
+
+### Building Locally
+
+```sh
+podman build -f Containerfile -t ipp-usb:local .
+```
+
 ## The ipp-usb Rock
 
 ### Install from GitHub Container Registry
@@ -253,9 +305,9 @@ start ipp-usb when needed.
 To run the `ipp-usb` container while ensuring that its state persists across restarts, follow these steps.
 
 #### **1. Pull the `ipp-usb` Docker Image**
-The latest image is available on the GitHub Container Registry. Pull it using:
+The latest Rock is available on the GitHub Container Registry. Pull it using:
 ```sh
-sudo docker pull ghcr.io/openprinting/ipp-usb:latest
+sudo docker pull ghcr.io/openprinting/ipp-usb:latest-edge
 ```
 
 #### **2. Create Persistent Storage Volumes**
@@ -287,7 +339,7 @@ sudo docker run -d --network host \
     -v ipp-usb-conf:/etc/ipp-usb \
     --device-cgroup-rule='c 189:* rmw' \
     --name ipp-usb \
-    ghcr.io/openprinting/ipp-usb:latest
+    ghcr.io/openprinting/ipp-usb:latest-edge
 ```
 
 - **`--network host`** → Uses the host’s network to enable proper IPP-over-USB and Avahi service discovery.

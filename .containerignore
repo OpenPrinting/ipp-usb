@@ -1,0 +1,7 @@
+.git
+.github
+rock
+snap
+systemd-udev
+testdata
+*.out

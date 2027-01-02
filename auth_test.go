@@ -163,3 +163,100 @@ func TestAuthHTTPRequestOperation(t *testing.T) {
 		}
 	}
 }
+
+// TestAuthUIDEmptyRuleList tests that an [auth uid] record that lists
+// no users and groups is rejected. Otherwise an empty list would
+// disable authentication instead of denying access, because AuthUID
+// allows everything to everybody when no rules are loaded
+func TestAuthUIDEmptyRuleList(t *testing.T) {
+	type testData struct {
+		name  string  // Test name
+		key   string  // Record key (list of operations)
+		value string  // Record value (list of users and groups)
+		fail  bool    // Record expected to be rejected
+		count int     // Expected count of loaded rules
+		allow AuthOps // Expected AuthUID answer for unknown UID
+	}
+
+	tests := []testData{
+		{
+			name:  "empty list of users",
+			key:   "all",
+			value: "",
+			fail:  true,
+		},
+		{
+			name:  "group name is missed",
+			key:   "all",
+			value: "@",
+			fail:  true,
+		},
+		{
+			name:  "separators only",
+			key:   "all",
+			value: ",,",
+			fail:  true,
+		},
+		{
+			name:  "everybody is allowed",
+			key:   "all",
+			value: "*",
+			count: 1,
+			allow: AuthOpsAll,
+		},
+		{
+			name:  "named user is allowed",
+			key:   "scan",
+			value: "alice",
+			count: 1,
+			allow: AuthOpsNone,
+		},
+	}
+
+	saved := Conf
+	defer func() { Conf = saved }()
+
+	for _, test := range tests {
+		rec := &IniRecord{
+			Section: "auth uid",
+			Key:     test.key,
+			Value:   test.value,
+			Type:    IniRecordKeyVal,
+		}
+
+		var rules []*AuthUIDRule
+		err := rec.LoadAuthUIDRules(&rules)
+
+		if test.fail {
+			if err == nil {
+				t.Errorf("%s: no error, expected one",
+					test.name)
+			}
+			continue
+		}
+
+		if err != nil {
+			t.Errorf("%s: %s", test.name, err)
+			continue
+		}
+
+		if len(rules) != test.count {
+			t.Errorf("%s: %d rules loaded, expected %d",
+				test.name, len(rules), test.count)
+			continue
+		}
+
+		Conf.ConfAuthUID = rules
+
+		info, err := AuthUIDinfoLookup(-1)
+		if err != nil {
+			t.Errorf("%s: %s", test.name, err)
+			continue
+		}
+
+		if allow := AuthUID(info); allow != test.allow {
+			t.Errorf("%s: allowed %s, expected %s",
+				test.name, allow, test.allow)
+		}
+	}
+}

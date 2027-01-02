@@ -126,12 +126,15 @@ func (ini *IniFile) Next() (*IniRecord, error) {
 		switch c {
 		case '[':
 			c, token, err = ini.token(']', false)
-
-			if err == nil && c == ']' {
-				ini.rec.Section = token
+			ini.getcNl()
+			if err != nil {
+				return nil, err
+			}
+			if c != ']' {
+				return nil, ini.errorf("expected ']' character")
 			}
 
-			ini.getcNl()
+			ini.rec.Section = token
 			ini.rec.Type = IniRecordSection
 
 			if ini.withRecType {
@@ -146,17 +149,20 @@ func (ini *IniFile) Next() (*IniRecord, error) {
 			ini.ungetc(c)
 
 			c, token, err = ini.token('=', false)
-			if err == nil && c == '=' {
-				ini.rec.Key = token
-				_, token, err = ini.token(-1, true)
-				if err == nil {
-					ini.rec.Value = token
-					ini.rec.Type = IniRecordKeyVal
-					return &ini.rec, nil
-				}
-			} else if err == nil {
+			if err != nil {
+				return nil, err
+			}
+			if c != '=' {
 				return nil, ini.errorf("expected '=' character")
 			}
+			ini.rec.Key = token
+			_, token, err = ini.token(-1, true)
+			if err != nil {
+				return nil, err
+			}
+			ini.rec.Value = token
+			ini.rec.Type = IniRecordKeyVal
+			return &ini.rec, nil
 		}
 	}
 }

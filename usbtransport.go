@@ -676,6 +676,7 @@ func (transport *UsbTransport) RoundTripWithSession(session int,
 		buf := &bytes.Buffer{}
 		_, err := io.CopyN(buf, outreq.Body, outreq.ContentLength)
 		if err != nil {
+			outreq.Body.Close()
 			return nil, err
 		}
 

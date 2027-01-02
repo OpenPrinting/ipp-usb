@@ -46,6 +46,11 @@ type UsbTransport struct {
 	quirks         *Quirks       // Device quirks
 	timeout        time.Duration // Request timeout (0 means none)
 	timeoutExpired uint32        // Atomic; non-zero if timeout expired
+
+	// ioCtx is the parent context for all USB I/O.
+	// It is canceled by UsbTransport.Close.
+	ioCtx    context.Context
+	ioCancel context.CancelFunc
 }
 
 // NewTestingUsbTransport returns UsbTransport in the minimal functional
@@ -82,6 +87,8 @@ func NewUsbTransport(desc UsbDeviceDesc) (*UsbTransport, *URI, error) {
 		dev:          dev,
 		connPoolWake: make(chan struct{}),
 	}
+	transport.ioCtx, transport.ioCancel = context.WithCancel(
+		context.Background())
 
 	// Setup logging.
 	//
@@ -564,6 +571,11 @@ func (transport *UsbTransport) Close(reset bool) {
 		transport.dev.Reset()
 	}
 
+	// Reset only fails transfers that are already submitted. Cancel
+	// the rest, otherwise usbConn.Read, sleeping after the zero-size
+	// read, will start a new transfer that may never complete.
+	transport.ioCancel()
+
 	// Wait until all connections become inactive
 	transport.Shutdown(context.Background())
 
@@ -725,7 +737,7 @@ func (transport *UsbTransport) RoundTripWithSession(session int,
 	// not always used, so for simplicity I'd better initialize it
 	// to the dummy function rather that to compare it with nil
 	// every time it is called.
-	rwctx := context.Background()
+	rwctx := transport.ioCtx
 	cleanupCtx := context.CancelFunc(func() {})
 
 	if transport.timeout != 0 {
@@ -1079,7 +1091,11 @@ func (conn *usbConn) Read(b []byte) (int, error) {
 		conn.transport.log.Debug(' ',
 			"USB[%d]: zero-size read", conn.index)
 
-		time.Sleep(backoff)
+		select {
+		case <-time.After(backoff):
+		case <-conn.rwctx.Done():
+		}
+
 		backoff += backoff / 4 // The same as backoff *= 1.25
 		if backoff > time.Millisecond*1000 {
 			backoff = time.Millisecond * 1000
